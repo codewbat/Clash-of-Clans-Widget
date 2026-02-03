@@ -139,4 +139,8 @@ dependencies {
 
     implementation("androidx.compose.foundation:foundation:1.5.0")
     implementation("com.google.code.gson:gson:2.10.1")
+
+    // Jetpack Glance
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
 }

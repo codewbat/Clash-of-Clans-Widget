@@ -37,6 +37,7 @@ val UpgradeType.category: UpgradeCategory
 @Serializable
 data class UpgradeItem(
     val id: String = UUID.randomUUID().toString(),
+    val dataId: Int = 0, // Raw ID from CoC
     val name: String,
     val type: UpgradeType,
     val currentLevel: Int,

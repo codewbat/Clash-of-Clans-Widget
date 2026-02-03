@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Brightness4
+import androidx.compose.material.icons.filled.Brightness7
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Lock
@@ -33,18 +35,32 @@ fun ImportHubScreen(
     currentJson: String,
     onJsonChange: (String) -> Unit,
     onSync: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isDarkTheme: Boolean
 ) {
     val clipboardManager = LocalClipboardManager.current
     var jsonText by remember { mutableStateOf(currentJson) }
+    // var isDarkTheme by remember { mutableStateOf(false) } // Removed local state
     
+    // Theme Colors
+    val backgroundColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+    val cardColor = if (isDarkTheme) Color(0xFF0B1120) else Color.White
+    val borderColor = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFE2E8F0)
+    val textColor = if (isDarkTheme) Color.White else Color(0xFF0F172A)
+    val subTextColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val buttonColor = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFF0F172A)
+    val iconBgColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White
+    val iconTint = if (isDarkTheme) Color.White else Color(0xFF1E293B)
+    val editorTextColor = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF0F172A)
+    val lineNumberColor = if (isDarkTheme) Color(0xFF475569) else Color(0xFF94A3B8)
+
     // Derived state for payload size
     val payloadSizeKb = (jsonText.length * 1.0 / 1024).let { "%.2f KB".format(it) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0F172A)) // Dark background
+            .background(backgroundColor)
             .padding(24.dp)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -59,21 +75,24 @@ fun ImportHubScreen(
                     onClick = onDismiss,
                     modifier = Modifier
                         .size(48.dp)
-                        .background(Color(0xFF1E293B), CircleShape)
+                        .background(iconBgColor, CircleShape)
+                        .border(1.dp, borderColor, CircleShape)
                 ) {
-                    Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = iconTint)
                 }
 
                 IconButton(
-                    onClick = { /* Toggle Theme? */ },
+                    onClick = { /* Toggle Theme? (Global now) */ }, // Optional: Could disable or remove this button since it's redundant
+                    enabled = false, // Disable since global switch is on Dashboard
                     modifier = Modifier
                         .size(48.dp)
-                        .background(Color(0xFF1E293B), CircleShape)
+                        .background(iconBgColor.copy(alpha = 0.5f), CircleShape) // Dimmed
+                        .border(1.dp, borderColor.copy(alpha = 0.5f), CircleShape)
                 ) {
                    Icon(
-                        Icons.Default.Settings, 
+                        if (isDarkTheme) Icons.Default.Brightness7 else Icons.Default.Brightness4, 
                         contentDescription = "Theme", 
-                        tint = Color.White
+                        tint = iconTint.copy(alpha = 0.5f)
                     )
                 }
             }
@@ -84,13 +103,13 @@ fun ImportHubScreen(
             Text(
                 "Json Sync",
                 style = MaterialTheme.typography.displaySmall,
-                color = Color.White,
+                color = textColor,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 "Synchronize your village using JSON protocols.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFF94A3B8), // Slate-400
+                color = subTextColor,
                 modifier = Modifier.padding(top = 8.dp)
             )
 
@@ -102,8 +121,8 @@ fun ImportHubScreen(
                     .fillMaxWidth()
                     .weight(1f),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1120)), // Darker inner bg
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1E293B))
+                colors = CardDefaults.cardColors(containerColor = cardColor),
+                border = androidx.compose.foundation.BorderStroke(1.dp, borderColor)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     // Window Controls & Badge
@@ -120,14 +139,14 @@ fun ImportHubScreen(
 
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color(0xFF1E293B),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF334155))
+                            color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF1F5F9),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, borderColor)
                         ) {
                             Text(
                                 "READY TO SYNC",
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
+                                color = subTextColor,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -144,7 +163,7 @@ fun ImportHubScreen(
                                     Text(
                                         text = "%02d".format(i),
                                         style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp),
-                                        color = Color(0xFF475569)
+                                        color = lineNumberColor
                                     )
                                 }
                             }
@@ -159,7 +178,7 @@ fun ImportHubScreen(
                                 textStyle = TextStyle(
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 14.sp,
-                                    color = Color(0xFFE2E8F0) // Slate-200
+                                    color = editorTextColor
                                 ),
                                 cursorBrush = SolidColor(Color(0xFF3B82F6)),
                                 modifier = Modifier.fillMaxSize()
@@ -174,10 +193,10 @@ fun ImportHubScreen(
                                     onJsonChange(it)
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E293B)),
+                            colors = ButtonDefaults.buttonColors(containerColor = buttonColor),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
-                             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF334155))
+                             border = androidx.compose.foundation.BorderStroke(1.dp, borderColor)
                         ) {
                             Icon(Icons.Default.ContentPaste, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(8.dp))
@@ -195,7 +214,11 @@ fun ImportHubScreen(
                 StatsCard(
                     modifier = Modifier.weight(1f),
                     label = "PAYLOAD SIZE",
-                    value = payloadSizeKb
+                    value = payloadSizeKb,
+                    cardColor = cardColor,
+                    borderColor = borderColor,
+                    textColor = textColor,
+                    labelColor = subTextColor
                 )
             }
 
@@ -212,8 +235,7 @@ fun ImportHubScreen(
                     containerColor = Color(0xFF3B82F6) // Blue-500
                 )
             ) {
-                // Icon?
-                 Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White) // Using CheckCircle instead for "Update" feel
+                 Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White) 
                  Spacer(modifier = Modifier.width(8.dp))
                 Text("Sync & Update Hub", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
@@ -226,12 +248,12 @@ fun ImportHubScreen(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFF64748B), modifier = Modifier.size(14.dp))
+                Icon(Icons.Default.Lock, contentDescription = null, tint = subTextColor, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     "PRIVACY GUARANTEED",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF64748B),
+                    color = subTextColor,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp
                 )
@@ -245,19 +267,23 @@ fun StatsCard(
     modifier: Modifier = Modifier,
     label: String,
     value: String,
-    showCheck: Boolean = false
+    showCheck: Boolean = false,
+    cardColor: Color,
+    borderColor: Color,
+    textColor: Color,
+    labelColor: Color
 ) {
     Card(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1120)),
+        colors = CardDefaults.cardColors(containerColor = cardColor),
         shape = RoundedCornerShape(16.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1E293B))
+        border = androidx.compose.foundation.BorderStroke(1.dp, borderColor)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 label,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFF64748B),
+                color = labelColor,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -265,7 +291,7 @@ fun StatsCard(
                 Text(
                     value,
                     style = MaterialTheme.typography.titleLarge,
-                    color = Color.White,
+                    color = textColor,
                     fontWeight = FontWeight.Normal
                 )
                 if (showCheck) {

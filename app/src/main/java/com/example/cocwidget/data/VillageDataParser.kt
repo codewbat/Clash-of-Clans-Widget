@@ -100,8 +100,8 @@ class VillageDataParser(private val mapper: GameDataMapper) {
                     dataId = dataId,
                     name = name,
                     type = type,
-                    currentLevel = targetLevel - 1, // Assuming upgrading TO this level
-                    targetLevel = targetLevel,
+                    currentLevel = targetLevel, // 'lvl' in JSON is Current Level
+                    targetLevel = targetLevel + 1, // Upgrading TO next level
                     timerSeconds = timer,
                     villageType = villageType,
                     isUsingBuilderPotion = isUsingBuilderPotion,
@@ -130,8 +130,8 @@ class VillageDataParser(private val mapper: GameDataMapper) {
                     dataId = dataId,
                     name = name, // getNameById handles pets too now
                     type = "Pet",
-                    currentLevel = targetLevel - 1,
-                    targetLevel = targetLevel,
+                    currentLevel = targetLevel,
+                    targetLevel = targetLevel + 1,
                     timerSeconds = timer,
                     villageType = VillageType.HOME
                 ))
@@ -158,8 +158,8 @@ class VillageDataParser(private val mapper: GameDataMapper) {
                     dataId = dataId,
                     name = name, // getNameById handles siege too now
                     type = "Siege Machine",
-                    currentLevel = targetLevel - 1,
-                    targetLevel = targetLevel,
+                    currentLevel = targetLevel,
+                    targetLevel = targetLevel + 1,
                     timerSeconds = timer,
                     villageType = VillageType.HOME,
                     isUsingBuilderPotion = isUsingBuilderPotion

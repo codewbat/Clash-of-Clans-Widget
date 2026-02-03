@@ -8,9 +8,28 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Brightness4
+import androidx.compose.material.icons.filled.Brightness7
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.QuestionMark
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.example.cocwidget.widget.BuilderWidget
+import androidx.glance.appwidget.updateAll
+
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,16 +53,22 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
+
 @Composable
-fun UpgradeTrackerScreen(viewModel: com.example.cocwidget.ui.BuilderViewModel) {
+fun UpgradeTrackerScreen(
+    viewModel: com.example.cocwidget.ui.BuilderViewModel,
+    isDarkTheme: Boolean = false,
+    onToggleTheme: () -> Unit = {}
+) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var mapper by remember { mutableStateOf<GameDataMapper?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     
     // Persistence
     val savedJson by viewModel.villageJson.collectAsState()
-    
+    // ADD THIS LINE
     // UI State
     var showJsonDialog by remember { mutableStateOf(false) }
 
@@ -109,10 +134,12 @@ fun UpgradeTrackerScreen(viewModel: com.example.cocwidget.ui.BuilderViewModel) {
     }
 
     // Colors
-    val backgroundColor = Color(0xFFF5F5F7)
-    val cardColor = Color.White
+    val backgroundColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF5F5F7)
+    val cardBgColor = if (isDarkTheme) Color(0xFF1E293B) else Color.White // Replaced cardColor to avoid conflict if any
     val primaryColor = Color(0xFF4285F4)
     val onPrimaryColor = Color.White
+    val mainTextColor = if (isDarkTheme) Color.White else Color(0xFF1A1C1E)
+    val subTextColor = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF757575)
 
     // JSON Input Dialog
     if (showJsonDialog) {
@@ -128,9 +155,15 @@ fun UpgradeTrackerScreen(viewModel: com.example.cocwidget.ui.BuilderViewModel) {
                         parsedUpgrades = parser.parseVillageData(jsonInput)
                         viewModel.saveVillageJson(jsonInput)
                         showJsonDialog = false
+                        // Update Widget
+
+                        scope.launch {
+                            BuilderWidget().updateAll(context)
+                        }
                     } catch (e: Exception) { }
                 },
-                onDismiss = { showJsonDialog = false }
+                onDismiss = { showJsonDialog = false },
+                isDarkTheme = isDarkTheme
             )
         }
     }
@@ -157,16 +190,32 @@ fun UpgradeTrackerScreen(viewModel: com.example.cocwidget.ui.BuilderViewModel) {
                             "Dashboard",
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF1A1C1E)
+                            color = mainTextColor
                         )
                         Text(
                             "Empire Overview",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF757575)
+                            color = subTextColor
                         )
                     }
-                    IconButton(onClick = { /* Settings? */ }) {
-                        Icon(Icons.Default.DarkMode, contentDescription = "Theme", tint = Color(0xFF1A1C1E))
+                    IconButton(onClick = {
+                        scope.launch {
+                            BuilderWidget().updateAll(context)
+                            // Optional: Show a toast? 
+                        }
+                    }) {
+                        Icon(
+                            Icons.Default.Widgets,
+                            contentDescription = "Sync Widget",
+                            tint = mainTextColor
+                        )
+                    }
+                    IconButton(onClick = onToggleTheme) {
+                        Icon(
+                            if (isDarkTheme) Icons.Default.Brightness7 else Icons.Default.Brightness4, 
+                            contentDescription = "Theme", 
+                            tint = mainTextColor
+                        )
                     }
                 }
             }
@@ -249,32 +298,35 @@ fun UpgradeTrackerScreen(viewModel: com.example.cocwidget.ui.BuilderViewModel) {
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        Icons.Default.Bolt,
-                        contentDescription = null,
-                        tint = primaryColor,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        "Active Upgrades",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1A1C1E)
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.Bolt,
+                            contentDescription = null,
+                            tint = primaryColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            "Active Upgrades",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = mainTextColor
+                        )
+                    }
+                    
                     Surface(
-                        color = Color(0xFFE0E0E0),
-                        shape = RoundedCornerShape(50)
+                        color = if (isDarkTheme) Color(0xFF334155) else Color(0xFFE0E0E0),
+                        shape = RoundedCornerShape(50),
                     ) {
                         Text(
                             "${parsedUpgrades.size} BUSY",
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF616161)
+                            color = if (isDarkTheme) Color.White else Color(0xFF616161)
                         )
                     }
                 }
@@ -283,7 +335,14 @@ fun UpgradeTrackerScreen(viewModel: com.example.cocwidget.ui.BuilderViewModel) {
             // Upgrades List
             if (homeUpgrades.isNotEmpty()) {
                 items(homeUpgrades) { upgrade ->
-                    DashboardUpgradeCard(upgrade)
+                    DashboardUpgradeCard(
+                        upgrade = upgrade,
+                        cardContainerColor = cardBgColor,
+                        textColor = mainTextColor,
+                        subTextColor = subTextColor,
+                        isDarkTheme = isDarkTheme,
+                        mapper = mapper
+                    )
                 }
             }
             
@@ -302,16 +361,23 @@ fun UpgradeTrackerScreen(viewModel: com.example.cocwidget.ui.BuilderViewModel) {
                             "Builder Base",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1A1C1E)
+                            color = mainTextColor
                         )
                         // Simple line separator
                         Spacer(modifier = Modifier.width(16.dp))
-                        Divider(modifier = Modifier.weight(1f), color = Color.LightGray)
+                        Divider(modifier = Modifier.weight(1f), color = if (isDarkTheme) Color(0xFF334155) else Color.LightGray)
                     }
                      Spacer(modifier = Modifier.height(16.dp))
                 }
                 items(builderUpgrades) { upgrade ->
-                    DashboardUpgradeCard(upgrade)
+                    DashboardUpgradeCard(
+                        upgrade = upgrade,
+                        cardContainerColor = cardBgColor,
+                        textColor = mainTextColor,
+                        subTextColor = subTextColor,
+                        isDarkTheme = isDarkTheme,
+                        mapper = mapper
+                    )
                 }
             }
             
@@ -321,12 +387,12 @@ fun UpgradeTrackerScreen(viewModel: com.example.cocwidget.ui.BuilderViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(200.dp)
-                            .background(Color.White, RoundedCornerShape(16.dp)),
+                            .background(cardBgColor, RoundedCornerShape(16.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                          Text(
                             "No active upgrades",
-                            color = Color.Gray,
+                            color = subTextColor,
                             style = MaterialTheme.typography.titleMedium
                          )
                     }
@@ -347,35 +413,45 @@ fun DashboardStatCard(
 ) {
     Card(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        shape = RoundedCornerShape(24.dp), // Softer corners
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp) // Slight lift
+        colors = CardDefaults.cardColors(containerColor = bgColor), // Use the tinted color for the whole card
+        shape = RoundedCornerShape(24.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp), // Flat but colored looks modern
+        border = androidx.compose.foundation.BorderStroke(1.dp, iconColor.copy(alpha = 0.1f))
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 24.dp), // Taller card
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.padding(vertical = 20.dp, horizontal = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
+            // Icon
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .background(bgColor),
+                    .background(Color.White), // White circle behind icon
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = iconColor)
+                Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(20.dp))
             }
+            
             Spacer(modifier = Modifier.height(12.dp))
+            
+            // Value
             Text(
                 value,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
                 color = Color(0xFF1A1C1E)
             )
+            
+            Spacer(modifier = Modifier.height(4.dp))
+            
+            // Label
             Text(
                 label,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFFAAAAAA),
+                color = iconColor.copy(alpha = 0.8f), // Colored label
                 letterSpacing = 1.sp
             )
         }
@@ -383,43 +459,93 @@ fun DashboardStatCard(
 }
 
 @Composable
-fun DashboardUpgradeCard(upgrade: ParsedUpgrade) {
+fun DashboardUpgradeCard(
+    upgrade: ParsedUpgrade,
+    cardContainerColor: Color,
+    textColor: Color,
+    subTextColor: Color,
+    isDarkTheme: Boolean,
+    mapper: GameDataMapper? = null
+) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = cardContainerColor),
         shape = RoundedCornerShape(24.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp), // Flat in modern/dark
+        border = if (isDarkTheme) androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF334155)) else null
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             // Header: Icon + Name
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.Top) {
                 // Circle Icon Background
                 Box(
                     modifier = Modifier
                         .size(56.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFFF5F5F7)), // Light gray
+                        .background(if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF5F5F7)),
                     contentAlignment = Alignment.Center
                 ) {
                    Icon(
                         getIconForType(upgrade.type),
                         contentDescription = null,
                         modifier = Modifier.size(24.dp),
-                        tint = Color(0xFF455A64)
+                        tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF455A64)
                     )
                 }
                 
                 Spacer(modifier = Modifier.width(16.dp))
                 
-                Column {
-                    Text(
-                        "${upgrade.name} (${upgrade.dataId})",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1A1C1E)
-                    )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            val displayName = if (upgrade.name.startsWith("Item") || upgrade.name.startsWith("Unknown")) {
+                                mapper?.getNameById(upgrade.dataId, upgrade.villageType) ?: upgrade.name
+                            } else {
+                                upgrade.name
+                            }
+                            Text(
+                                displayName,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = textColor
+                            )
+                            Text(
+                                "ID: ${upgrade.dataId}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = subTextColor
+                            )
+                        }
+                        
+                        // Village Type Badge
+                        Surface(
+                            color = if (upgrade.villageType == VillageType.HOME) 
+                                (if (isDarkTheme) Color(0xFF1E3A8A) else Color(0xFFE3F2FD)) 
+                            else 
+                                (if (isDarkTheme) Color(0xFF422006) else Color(0xFFFFF8E1)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.padding(start = 8.dp)
+                        ) {
+                            Text(
+                                text = if (upgrade.villageType == VillageType.HOME) "HOME" else "BUILDER",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (upgrade.villageType == VillageType.HOME) 
+                                    (if (isDarkTheme) Color(0xFF93C5FD) else Color(0xFF1976D2))
+                                else 
+                                    (if (isDarkTheme) Color(0xFFFDE047) else Color(0xFFFBC02D))
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             "Level ${upgrade.currentLevel}",
@@ -431,7 +557,7 @@ fun DashboardUpgradeCard(upgrade: ParsedUpgrade) {
                             Icons.Default.ArrowForward,
                             contentDescription = null,
                             modifier = Modifier.size(14.dp).padding(horizontal = 4.dp),
-                            tint = Color(0xFFBDBDBD)
+                            tint = subTextColor
                         )
                         Text(
                             "${upgrade.targetLevel}",
@@ -441,15 +567,6 @@ fun DashboardUpgradeCard(upgrade: ParsedUpgrade) {
                         )
                     }
                 }
-                Spacer(modifier = Modifier.weight(1f))
-                
-                Text(
-                     if (upgrade.villageType == VillageType.HOME) "HOME" else "BUILDER",
-                     style = MaterialTheme.typography.labelSmall,
-                     color = Color(0xFFBDBDBD),
-                     fontWeight = FontWeight.Bold,
-                     letterSpacing = 1.sp
-                )
             }
             
             Spacer(modifier = Modifier.height(24.dp))
@@ -463,7 +580,7 @@ fun DashboardUpgradeCard(upgrade: ParsedUpgrade) {
                     Text(
                         "TIME REMAINING",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFAAAAAA),
+                        color = subTextColor,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
@@ -471,15 +588,15 @@ fun DashboardUpgradeCard(upgrade: ParsedUpgrade) {
                         upgrade.remainingTime,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1A1C1E)
+                        color = textColor
                     )
                 }
                 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        "COMPLETES ${upgrade.completionTimeFormatted.uppercase().take(6)}", // e.g. FEB 11
+                        "COMPLETES ${upgrade.completionTimeFormatted.uppercase().take(6)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFAAAAAA),
+                        color = subTextColor,
                         fontWeight = FontWeight.Bold
                     )
                      Spacer(modifier = Modifier.height(4.dp))
@@ -504,7 +621,7 @@ fun DashboardUpgradeCard(upgrade: ParsedUpgrade) {
                     .height(8.dp)
                     .clip(RoundedCornerShape(4.dp)),
                 color = Color(0xFF00Bfa5),
-                trackColor = Color(0xFFEEEEEE),
+                trackColor = if (isDarkTheme) Color(0xFF334155) else Color(0xFFEEEEEE),
             )
         }
     }

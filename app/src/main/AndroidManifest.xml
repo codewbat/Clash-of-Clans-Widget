@@ -25,7 +25,7 @@
         </activity>
         
         <receiver
-            android:name=".widget.BuilderWidget"
+            android:name=".widget.BuilderWidgetReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -33,7 +33,7 @@
 
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/widget_info" />
+                android:resource="@xml/builder_widget_info" />
         </receiver>
     </application>
 

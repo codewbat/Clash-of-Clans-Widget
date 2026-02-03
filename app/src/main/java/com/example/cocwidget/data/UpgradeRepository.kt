@@ -102,6 +102,7 @@ class UpgradeRepository @Inject constructor(
         }
         android.util.Log.d("UpgradeRepository", "Parsed Response: $response")
 
+        val mapper = GameDataMapper(context)
         val newUpgrades = mutableListOf<UpgradeItem>()
 
         fun processItems(items: List<CocItem>?, type: UpgradeType, village: VillageType) {
@@ -111,7 +112,8 @@ class UpgradeRepository @Inject constructor(
                     newUpgrades.add(
                         UpgradeItem(
                             id = item.data.toString() + "_" + java.util.UUID.randomUUID().toString(),
-                            name = "Item ${item.data}", 
+                            dataId = item.data,
+                            name = mapper.getNameById(item.data, village), 
                             type = type,
                             currentLevel = item.lvl ?: 0,
                             targetLevel = (item.lvl ?: 0) + 1,

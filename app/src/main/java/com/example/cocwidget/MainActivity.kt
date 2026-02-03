@@ -7,6 +7,10 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -26,7 +30,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         android.util.Log.d("CocWidgetDebug", "MainActivity: onCreate started")
         setContent {
-            CocWidgetTheme {
+            // Hoisted Theme State
+            var isDarkTheme by remember { mutableStateOf(false) } // Default to Light
+
+            CocWidgetTheme(darkTheme = isDarkTheme) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -36,8 +43,12 @@ class MainActivity : ComponentActivity() {
                     NavHost(navController = navController, startDestination = "main") {
                         composable("main") {
                             android.util.Log.d("CocWidgetDebug", "MainActivity: Composing 'main' route")
-                            // Switched to UpgradeTrackerScreen as requested
-                             UpgradeTrackerScreen(viewModel = viewModel)
+                            // Pass theme state and toggle callback
+                             UpgradeTrackerScreen(
+                                 viewModel = viewModel,
+                                 isDarkTheme = isDarkTheme,
+                                 onToggleTheme = { isDarkTheme = !isDarkTheme }
+                             )
                         }
                         composable("add_upgrade") {
                             AddUpgradeScreen(

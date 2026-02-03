@@ -1,111 +1,314 @@
 package com.example.cocwidget.widget
 
-import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
-import android.content.Intent
-import android.widget.RemoteViews
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.layout.*
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+import androidx.compose.ui.graphics.Color
+import androidx.glance.action.actionStartActivity
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.items
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.appwidget.LinearProgressIndicator
+import androidx.glance.appwidget.appWidgetBackground
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.color.ColorProvider
+import androidx.room.util.copy
+import com.example.cocwidget.MainActivity
 import com.example.cocwidget.R
+import com.example.cocwidget.data.GameDataMapper
+import com.example.cocwidget.data.UpgradeItem
 import com.example.cocwidget.data.UpgradeRepository
-import com.example.cocwidget.data.dataStore
-import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import com.example.cocwidget.data.UpgradeType
+import com.example.cocwidget.data.VillageType
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import javax.inject.Inject
+import com.example.cocwidget.data.UpgradeCategory
+import com.example.cocwidget.data.category
 
-@AndroidEntryPoint
-class BuilderWidget : AppWidgetProvider() {
+class BuilderWidget : GlanceAppWidget() {
 
-    // We can't inject directly into AppWidgetProvider easily with Hilt in some versions,
-    // but AndroidEntryPoint supports BroadcastReceivers. 
-    // However, AppWidgetProvider IS a BroadcastReceiver.
-    // Let's rely on standard Hilt injection.
-    
-    @Inject
-    lateinit var repository: UpgradeRepository
-    
-    // Fallback scope for async operations in onUpdate
-    private val scope = CoroutineScope(Dispatchers.IO + Job())
-
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray
-    ) {
-        // Since injection might not be ready or reliable in onUpdate immediately after boot,
-        // we should double check, but generally AndroidEntryPoint on Receiver works.
-        // If Inject fails, we can manually instantiate repository or simple DataStore access.
-        // For simplicity and robustness, let's assume Hilt works or use manual DataStore access if needed
-        // but typically Hilt works on Receivers.
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val repository = UpgradeRepository(context)
+        val mapper = GameDataMapper(context)
+        val upgrades = repository.upgrades.first()
+        val homeUpgrades = upgrades.filter { it.village == VillageType.HOME }
+        val builderUpgrades = upgrades.filter { it.village == VillageType.BUILDER_BASE }
         
-        // Actually, we need to launch a coroutine to fetch data.
-        // We can't use 'repository' field if Hilt injection didn't happen (e.g. if the context isn't Hilt context).
-        // But the Receiver context is passed.
-        
-        appWidgetIds.forEach { appWidgetId ->
-             updateAppWidget(context, appWidgetManager, appWidgetId)
+        val homeBuilderCount = repository.homeBuilderCount.first()
+        val builderBaseCount = repository.builderBaseBuilderCount.first()
+
+        provideContent {
+            val backgroundColor = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1A1C1E))
+            val titleColor = ColorProvider(day = Color(0xFF202124), night = Color(0xFFE8EAED))
+            val sectionColor = ColorProvider(day = Color(0xFF1967D2), night = Color(0xFF8AB4F8))
+            val textColor = ColorProvider(day = Color(0xFF3C4043), night = Color(0xFFE8EAED))
+            val timerColor = ColorProvider(day = Color(0xFF34A853), night = Color(0xFF81C995))
+            val progressTrackColor = ColorProvider(day = Color(0xFFDADCE0), night = Color(0xFF3C4043))
+            val iconBgColor = ColorProvider(day = Color(0xFFE8EAED), night = Color(0xFF3C4043))
+
+            Box(
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .appWidgetBackground()
+                    .background(backgroundColor)
+                    .cornerRadius(24.dp)
+                    .padding(16.dp)
+                    .clickable(actionStartActivity<MainActivity>())
+            ) {
+                Column(modifier = GlanceModifier.fillMaxSize()) {
+                    // Header
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally, // Simplified
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Builder Tracker",
+                            style = TextStyle(
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = titleColor
+                            )
+                        )
+                    }
+
+                    Spacer(modifier = GlanceModifier.height(12.dp))
+
+                    if (upgrades.isEmpty()) {
+                        Box(
+                            modifier = GlanceModifier.defaultWeight(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "No active upgrades",
+                                style = TextStyle(color = textColor, fontSize = 14.sp)
+                            )
+                        }
+                    } else {
+                        LazyColumn(modifier = GlanceModifier.defaultWeight()) {
+                            if (homeUpgrades.isNotEmpty()) {
+                                item {
+                                    Text(
+                                        text = "HOME VILLAGE",
+                                        style = TextStyle(
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = sectionColor
+                                        ),
+                                        modifier = GlanceModifier.padding(bottom = 8.dp)
+                                    )
+                                }
+                                items(homeUpgrades) { upgrade ->
+                                    val finalDataId = if (upgrade.dataId == 0) {
+                                        upgrade.id.split("_").firstOrNull()?.toIntOrNull() ?: 0
+                                    } else {
+                                        upgrade.dataId
+                                    }
+                                    val displayName = if (upgrade.name.startsWith("Item ") || upgrade.name.startsWith("Unknown")) {
+                                        mapper.getNameById(finalDataId, upgrade.village)
+                                    } else {
+                                        upgrade.name
+                                    }
+                                    ModernUpgradeItem(displayName, upgrade, textColor, timerColor, progressTrackColor, iconBgColor)
+                                }
+                            }
+
+                            if (builderUpgrades.isNotEmpty()) {
+                                item {
+                                    Spacer(modifier = GlanceModifier.height(8.dp))
+                                    Text(
+                                        text = "BUILDER BASE",
+                                        style = TextStyle(
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = sectionColor
+                                        ),
+                                        modifier = GlanceModifier.padding(bottom = 8.dp, top = 8.dp)
+                                    )
+                                }
+                                items(builderUpgrades) { upgrade ->
+                                    val finalDataId = if (upgrade.dataId == 0) {
+                                        upgrade.id.split("_").firstOrNull()?.toIntOrNull() ?: 0
+                                    } else {
+                                        upgrade.dataId
+                                    }
+                                    val displayName = if (upgrade.name.startsWith("Item ") || upgrade.name.startsWith("Unknown")) {
+                                        mapper.getNameById(finalDataId, upgrade.village)
+                                    } else {
+                                        upgrade.name
+                                    }
+                                    ModernUpgradeItem(displayName, upgrade, textColor, timerColor, progressTrackColor, iconBgColor)
+                                }
+                            }
+                        }
+                    }
+
+                    // Footer
+                    Spacer(modifier = GlanceModifier.height(8.dp))
+                    Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(progressTrackColor)) {}
+                    Spacer(modifier = GlanceModifier.height(8.dp))
+                    
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val builderActive = upgrades.count { it.type.category == UpgradeCategory.BUILDER }
+                        val labActive = upgrades.count { it.type.category == UpgradeCategory.LAB }
+                        val petActive = upgrades.count { it.type.category == UpgradeCategory.PET }
+                        val totalBuilders = homeBuilderCount + builderBaseCount
+                        
+                        Column(modifier = GlanceModifier.defaultWeight()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                // Green Dot
+                                Box(
+                                    modifier = GlanceModifier
+                                        .size(8.dp)
+                                        .cornerRadius(4.dp)
+                                        .background(Color(0xFF34A853))
+                                ) {}
+                                Spacer(modifier = GlanceModifier.width(6.dp))
+                                Text(
+                                    text = if (builderActive >= totalBuilders) "ALL BUILDERS BUSY" else "BUILDERS AVAILABLE",
+                                    style = TextStyle(
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = textColor
+                                    )
+                                )
+                            }
+                            
+                            if (labActive > 0 || petActive > 0) {
+                                val extraText = buildString {
+                                    if (labActive > 0) append("$labActive Lab Active")
+                                    if (labActive > 0 && petActive > 0) append(" • ")
+                                    if (petActive > 0) append("$petActive Pet Active")
+                                }
+                                Text(
+                                    text = extraText,
+                                    style = TextStyle(
+                                        fontSize = 9.sp,
+                                        color = textColor
+                                    ),
+                                    modifier = GlanceModifier.padding(top = 2.dp, start = 14.dp)
+                                )
+                            }
+                        }
+                        
+                        Text(
+                            text = "$builderActive/$totalBuilders ACTIVE",
+                            style = TextStyle(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textColor
+                            )
+                        )
+                    }
+                }
+            }
         }
     }
 
-    private fun updateAppWidget(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetId: Int
+    @androidx.compose.runtime.Composable
+    private fun ModernUpgradeItem(
+        name: String,
+        upgrade: UpgradeItem,
+        textColor: ColorProvider,
+        timerColor: ColorProvider,
+        progressTrackColor: ColorProvider,
+        iconBgColor: ColorProvider
     ) {
-        // Construct the RemoteViews object
-        val views = RemoteViews(context.packageName, R.layout.widget_builder_layout)
-        
-        // Logic to update active upgrades count or list
-        // Since RemoteViews with ListView requires a RemoteViewsService, 
-        // for MVP let's just show text stats or top upgrade to avoid service complexity first.
-        // Or if we used the layout with ListView, we need a Service.
-        // To keep it simple & robust for "Step 1", let's just show a summary text.
-        // If we want a list, we need `WidgetService`.
-        
-        // Let's implement a simple text summary for now to verify it works,
-        // then we can upgrade to a list if requested or needed.
-        // The layout I created has a ListView, but let's hide it and use title/text for now to avoid Service complexity in one go.
-        // Or wait, the user wants "active upgrades". A list is better.
-        // But implementing RemoteViewsService requires another class and Manifest entry.
-        
-        // Plan: Just calculate stats and show "3 Active Upgrades \n Next finishes in 2h"
-        
-        scope.launch {
-            // Manual repository creation if injection fails or to be safe
-            val repo = try {
-                 repository
-            } catch (e: Exception) {
-                 UpgradeRepository(context)
+        Column(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Circular Icon Background
+                Box(
+                    modifier = GlanceModifier
+                        .size(32.dp)
+                        .cornerRadius(16.dp)
+                        .background(iconBgColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val iconRes = getIconResourceForType(upgrade.type)
+                    Image(
+                        provider = ImageProvider(iconRes),
+                        contentDescription = null,
+                        modifier = GlanceModifier.size(16.dp)
+                    )
+                }
+
+                Spacer(modifier = GlanceModifier.width(12.dp))
+
+                Text(
+                    text = name,
+                    modifier = GlanceModifier.defaultWeight(),
+                    maxLines = 1,
+                    style = TextStyle(fontSize = 14.sp, color = textColor, fontWeight = FontWeight.Medium)
+                )
+
+                Text(
+                    text = formatDuration(upgrade.startTime, upgrade.durationMinutes),
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        color = timerColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
             }
-            
-            val upgrades = repo.upgrades.first()
-            val activeCount = upgrades.count { !it.isCompleted }
-            val nextUpgrade = upgrades.filter { !it.isCompleted }.minByOrNull { it.endTime }
-            
-            val text = if (activeCount > 0) {
-                val timeStr = nextUpgrade?.let { 
-                    val remaining = it.endTime - System.currentTimeMillis()
-                    formatDuration(remaining)
-                } ?: "Soon"
-                "$activeCount Active\nNext: ${nextUpgrade?.name} in $timeStr"
-            } else {
-                "No active upgrades"
-            }
-            
-            views.setTextViewText(R.id.widget_title, text)
-            // views.setViewVisibility(R.id.widget_list_view, View.GONE) // Hide list for now
-            
-            appWidgetManager.updateAppWidget(appWidgetId, views)
+
+            Spacer(modifier = GlanceModifier.height(6.dp))
+
+            // Progress Bar
+            LinearProgressIndicator(
+                progress = upgrade.progress,
+                modifier = GlanceModifier.fillMaxWidth().height(4.dp).cornerRadius(2.dp),
+                color = timerColor,
+                backgroundColor = progressTrackColor
+            )
         }
     }
-    
-    private fun formatDuration(millis: Long): String {
-        if (millis <= 0) return "Done"
-        val hours = millis / 3600000
-        val mins = (millis % 3600000) / 60000
-        return "${hours}h ${mins}m"
+
+    private fun getIconResourceForType(type: UpgradeType): Int {
+        // Since Glance can't easily use VectorDrawables from Icons.Default, 
+        // we should ideally have drawable resources. 
+        // For now, I'll use some standard Android drawables as placeholders or just one if not found.
+        // In a real app, you'd add Archer Tower icon etc. to res/drawable.
+        return when (type) {
+            UpgradeType.BUILDING -> android.R.drawable.ic_menu_edit
+            UpgradeType.HERO -> android.R.drawable.star_on
+            UpgradeType.TROOP -> android.R.drawable.ic_menu_myplaces
+            UpgradeType.SPELL -> android.R.drawable.ic_menu_compass
+            UpgradeType.PET -> android.R.drawable.ic_menu_view
+            else -> android.R.drawable.ic_menu_help
+        }
+    }
+
+    private fun formatDuration(startTime: Long, durationMinutes: Long): String {
+        val endTime = startTime + (durationMinutes * 1000L * 60)
+        val remaining = endTime - System.currentTimeMillis()
+        if (remaining <= 0) return "Done"
+
+        val hours = remaining / (1000 * 60 * 60)
+        val minutes = (remaining / (1000 * 60)) % 60
+        val days = hours / 24
+        val remHours = hours % 24
+
+        return when {
+            days > 0 -> "${days}d ${remHours}h"
+            hours > 0 -> "${hours}h ${minutes}m"
+            else -> "${minutes}m"
+        }
     }
 }

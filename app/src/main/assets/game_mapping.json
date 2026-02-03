@@ -508,15 +508,15 @@
     "dataId": 1000042
   },
   {
-    "name": "Cannon",
+    "name": "Hidden Tesla",
     "dataId": 1000043
   },
   {
-    "name": "Double Cannon",
+    "name": "Cannon",
     "dataId": 1000044
   },
   {
-    "name": "Hidden Tesla",
+    "name": "Double Cannon",
     "dataId": 1000045
   },
   {
@@ -574,6 +574,26 @@
   {
     "name": "Battle Copter Altar",
     "dataId": 1000063
+  },
+  {
+    "name": "Army Camp",
+    "dataId": 1000065
+  },
+  {
+    "name": "Gold Storage",
+    "dataId": 1000078
+  },
+  {
+    "name": "Elixir Storage",
+    "dataId": 1000080
+  },
+  {
+    "name": "Gold Mine",
+    "dataId": 1000081
+  },
+  {
+    "name": "Elixir Collector",
+    "dataId": 1000082
   },
   {
     "name": "Raged Barbarian",
