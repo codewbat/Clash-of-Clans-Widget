@@ -22,17 +22,32 @@ import kotlinx.serialization.json.JsonObject
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import dagger.hilt.android.EntryPointAccessors
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "upgrades")
 
+
+
 @Singleton
 class UpgradeRepository @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val widgetManagerProvider: javax.inject.Provider<com.example.cocwidget.service.WidgetManager>
 ) {
+
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface RepositoryEntryPoint {
+        fun upgradeRepository(): UpgradeRepository
+    }
+
     private val upgradesKey = stringPreferencesKey("upgrade_list")
     private val homeBuilderCountKey = androidx.datastore.preferences.core.intPreferencesKey("home_builder_count")
     private val builderBaseBuilderCountKey = androidx.datastore.preferences.core.intPreferencesKey("builder_base_builder_count")
     private val villageJsonKey = stringPreferencesKey("village_json_raw")
+    private val lastWidgetUpdateKey = androidx.datastore.preferences.core.longPreferencesKey("last_widget_update")
 
     val upgrades: Flow<List<UpgradeItem>> = context.dataStore.data.map { preferences ->
         val jsonString = preferences[upgradesKey] ?: "[]"
@@ -55,6 +70,10 @@ class UpgradeRepository @Inject constructor(
         preferences[villageJsonKey] ?: ""
     }
 
+    val lastWidgetUpdateTime: Flow<Long> = context.dataStore.data.map { preferences ->
+        preferences[lastWidgetUpdateKey] ?: 0L
+    }
+
     suspend fun addUpgrade(upgrade: UpgradeItem) {
         context.dataStore.edit { preferences ->
             val currentList = try {
@@ -66,6 +85,7 @@ class UpgradeRepository @Inject constructor(
             val newList = currentList + upgrade
             preferences[upgradesKey] = Json.encodeToString(newList)
         }
+        widgetManagerProvider.get().updateWidget(immediate = true)
     }
 
     suspend fun removeUpgrade(id: String) {
@@ -79,6 +99,7 @@ class UpgradeRepository @Inject constructor(
             val newList = currentList.filter { it.id != id }
             preferences[upgradesKey] = Json.encodeToString(newList)
         }
+        widgetManagerProvider.get().updateWidget(immediate = true)
     }
 
     suspend fun updateHomeBuilderCount(count: Int) {
@@ -99,6 +120,12 @@ class UpgradeRepository @Inject constructor(
         }
     }
 
+    suspend fun updateLastWidgetUpdateTime(time: Long) {
+        context.dataStore.edit { preferences ->
+            preferences[lastWidgetUpdateKey] = time
+        }
+    }
+
     suspend fun importJson(json: String) {
         android.util.Log.d("UpgradeRepository", "Importing JSON: $json")
         val jsonParser = Json { ignoreUnknownKeys = true }
@@ -112,9 +139,21 @@ class UpgradeRepository @Inject constructor(
         android.util.Log.d("UpgradeRepository", "Parsed Response: $response")
 
         val mapper = GameDataMapper(context)
-        val existingUpgrades = upgrades.first().associateBy { 
-            "${it.village}_${it.type}_${it.dataId}_${it.targetLevel}" 
-        }
+        val currentTag = response.tag ?: "Unknown"
+        val currentName = response.name ?: "Unknown Player"
+        
+        // 1. Load ALL existing upgrades
+        val allExistingUpgrades = upgrades.first()
+        
+        // 2. Filter out upgrades stored for THIS player tag (we are about to replace them)
+        // Keep upgrades from OTHER players
+        val otherPlayerUpgrades = allExistingUpgrades.filter { it.playerTag != currentTag && it.playerTag.isNotEmpty() }
+        
+        // 3. Prepare to map existing upgrades for THIS player (to preserve startTime if IDs match)
+        val existingUpgradesForThisPlayer = allExistingUpgrades
+            .filter { it.playerTag == currentTag || (it.playerTag.isEmpty() && currentTag == "Unknown") } // Backward compat
+            .associateBy { "${it.village}_${it.type}_${it.dataId}_${it.targetLevel}" }
+
         val newUpgrades = mutableListOf<UpgradeItem>()
         val jsonTimestamp = response.timestamp ?: (System.currentTimeMillis() / 1000)
         val currentMillis = System.currentTimeMillis()
@@ -162,7 +201,7 @@ class UpgradeRepository @Inject constructor(
                     val finalVillage = if (isGearingUp) VillageType.BUILDER_BASE else village
                     
                     val matchKey = "${finalVillage}_${type}_${finalDataId}_${targetLevel}"
-                    val existing = existingUpgrades[matchKey]
+                    val existing = existingUpgradesForThisPlayer[matchKey]
                     
                     val startTimeToUse = existing?.startTime ?: currentMillis
                     val durationMinutesToUse = existing?.durationMinutes ?: (timerValue / 60)
@@ -192,7 +231,9 @@ class UpgradeRepository @Inject constructor(
                             targetLevel = targetLevel,
                             startTime = startTimeToUse,
                             durationMinutes = durationMinutesToUse,
-                            village = finalVillage
+                            village = finalVillage,
+                            playerTag = currentTag,
+                            playerName = currentName
                         )
                     )
                 }
@@ -215,10 +256,14 @@ class UpgradeRepository @Inject constructor(
         processItems(response.units2, UpgradeType.TROOP, VillageType.BUILDER_BASE)
         processItems(response.traps2, UpgradeType.TRAP, VillageType.BUILDER_BASE)
 
+        // MERGE: Combine upgrades from other players with the new list for this player
+        val combinedUpgrades = otherPlayerUpgrades + newUpgrades
+        
         context.dataStore.edit { preferences ->
-            preferences[upgradesKey] = Json.encodeToString(newUpgrades)
+            preferences[upgradesKey] = Json.encodeToString(combinedUpgrades)
             preferences[villageJsonKey] = json
         }
-        android.util.Log.d("UpgradeRepository", "Import complete. Found ${newUpgrades.size} upgrades.")
+        android.util.Log.d("UpgradeRepository", "Import complete. Preserved ${otherPlayerUpgrades.size} other items. Added ${newUpgrades.size} new items. Total: ${combinedUpgrades.size}")
+        widgetManagerProvider.get().updateWidget(immediate = true)
     }
 }

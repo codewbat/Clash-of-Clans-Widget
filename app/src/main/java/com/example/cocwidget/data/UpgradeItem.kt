@@ -44,7 +44,9 @@ data class UpgradeItem(
     val targetLevel: Int,
     val startTime: Long,
     val durationMinutes: Long,
-    val village: VillageType = VillageType.HOME
+    val village: VillageType = VillageType.HOME,
+    val playerTag: String = "",
+    val playerName: String = ""
 ) {
     val endTime: Long
         get() = startTime + (durationMinutes * 60 * 1000L)

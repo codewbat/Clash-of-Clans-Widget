@@ -2,31 +2,29 @@ package com.example.cocwidget.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.cocwidget.data.SharedDataManager
 import com.example.cocwidget.data.UpgradeItem
 import com.example.cocwidget.data.UpgradeRepository
+import com.example.cocwidget.service.WidgetManager
+import com.example.cocwidget.service.WidgetSyncService
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.Dispatchers
 import javax.inject.Inject
-import androidx.glance.appwidget.updateAll
-import com.example.cocwidget.widget.BuilderWidget
-import com.example.cocwidget.service.WidgetSyncService
-import com.example.cocwidget.receiver.WidgetUpdateReceiver
-import android.content.Intent
 
 @HiltViewModel
 class BuilderViewModel @Inject constructor(
     private val repository: UpgradeRepository,
-    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context
+    private val sharedDataManager: SharedDataManager,
+    private val widgetManager: WidgetManager,
+    @ApplicationContext private val context: android.content.Context
 ) : ViewModel() {
 
     val upgrades: StateFlow<List<UpgradeItem>> = repository.upgrades
@@ -46,14 +44,17 @@ class BuilderViewModel @Inject constructor(
 
     init {
         startTimer()
-        observeDataChanges()
         WidgetSyncService.start(context)
+        observeDataChanges()
     }
 
     private fun observeDataChanges() {
         viewModelScope.launch {
-            repository.upgrades.collect {
-                updateWidget()
+            // Reactive Data Sync: Updates to Repo -> Flow -> SharedDataManager -> WidgetManager
+            upgrades.collect { upgradesList ->
+                sharedDataManager.updateWidgetData(upgradesList)
+                // Also trigger immediate update for responsiveness
+                widgetManager.updateWidget(immediate = true)
             }
         }
     }
@@ -70,22 +71,21 @@ class BuilderViewModel @Inject constructor(
     fun addUpgrade(upgrade: UpgradeItem) {
         viewModelScope.launch {
             repository.addUpgrade(upgrade)
+            // No manual update needed; Flow handles it
         }
     }
 
     fun removeUpgrade(id: String) {
         viewModelScope.launch {
             repository.removeUpgrade(id)
+            // No manual update needed; Flow handles it
         }
     }
 
     fun importJson(json: String) {
         viewModelScope.launch {
             repository.importJson(json)
-            val intent = Intent(context, WidgetUpdateReceiver::class.java).apply {
-                action = WidgetUpdateReceiver.ACTION_SYNC_COMPLETE
-            }
-            context.sendBroadcast(intent)
+            // No manual update needed; Flow handles it
         }
     }
 
@@ -104,40 +104,6 @@ class BuilderViewModel @Inject constructor(
     fun saveVillageJson(json: String) {
         viewModelScope.launch {
             repository.saveVillageJson(json)
-        }
-    }
-
-    private fun updateWidget() {
-        viewModelScope.launch {
-            withContext(NonCancellable) {
-                try {
-                    android.util.Log.d("BuilderViewModel", "Starting widget update...")
-                    
-                    // Ensure DataStore writes are complete
-                    delay(100)
-                    
-                    // Update widget on main thread
-                    withContext(Dispatchers.Main) {
-                        BuilderWidget().updateAll(context)
-                    }
-                    
-                    android.util.Log.d("BuilderViewModel", "Widget update completed successfully.")
-                } catch (e: Exception) {
-                    android.util.Log.e("BuilderViewModel", "Widget update failed", e)
-                    e.printStackTrace()
-                    
-                    // Retry once after a short delay
-                    delay(500)
-                    try {
-                        withContext(Dispatchers.Main) {
-                            BuilderWidget().updateAll(context)
-                        }
-                        android.util.Log.d("BuilderViewModel", "Widget update succeeded on retry.")
-                    } catch (retryE: Exception) {
-                        android.util.Log.e("BuilderViewModel", "Widget update retry also failed", retryE)
-                    }
-                }
-            }
         }
     }
 }

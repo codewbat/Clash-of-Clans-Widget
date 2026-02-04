@@ -18,10 +18,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+
+@AndroidEntryPoint
 class WidgetSyncService : Service() {
     private val serviceJob = Job()
     private val serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
     private var isLoopRunning = false
+
+    @Inject
+    lateinit var widgetManager: com.example.cocwidget.service.WidgetManager
 
     companion object {
         private const val CHANNEL_ID = "widget_sync_channel"
@@ -62,11 +69,11 @@ class WidgetSyncService : Service() {
         serviceScope.launch {
             while (isActive) {
                 try {
-                    BuilderWidget().updateAll(this@WidgetSyncService)
+                    widgetManager.updateWidget()
                 } catch (e: Exception) {
                     android.util.Log.e("WidgetSyncService", "Loop update failed", e)
                 }
-                delay(10000) // 10 seconds: balance live feel with scroll stability
+                delay(5000) // Update every 5 seconds for more real-time feel
             }
         }
     }

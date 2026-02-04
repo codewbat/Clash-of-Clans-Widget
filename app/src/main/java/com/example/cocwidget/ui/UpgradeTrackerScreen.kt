@@ -123,7 +123,9 @@ fun UpgradeTrackerScreen(
             targetLevel = item.targetLevel,
             timerSeconds = ((item.durationMinutes * 60) - ((currentTime - item.startTime) / 1000)).toInt().coerceAtLeast(0),
             progress = item.progress,
-            villageType = item.village
+            villageType = item.village,
+            playerTag = item.playerTag,
+            playerName = item.playerName
         )
     }
 
@@ -331,51 +333,97 @@ fun UpgradeTrackerScreen(
             }
 
             // Upgrades List
-            if (homeUpgrades.isNotEmpty()) {
-                items(homeUpgrades) { upgrade ->
-                    DashboardUpgradeCard(
-                        upgrade = upgrade,
-                        cardContainerColor = cardBgColor,
-                        textColor = mainTextColor,
-                        subTextColor = subTextColor,
-                        isDarkTheme = isDarkTheme,
-                        mapper = mapper
-                    )
-                }
-            }
+            val groupedUpgrades = parsedUpgrades.groupBy { it.playerTag.ifEmpty { "Unknown" } }
             
-            if (builderUpgrades.isNotEmpty()) {
+            groupedUpgrades.forEach { (tag, upgrades) ->
+                val playerName = upgrades.firstOrNull()?.playerName?.ifEmpty { "Unknown Player" } ?: "Unknown Player"
+                
+                // Player Header
                 item {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                         Icon(
-                            Icons.Default.Build,
-                            contentDescription = null,
-                            tint = Color(0xFFF9AB00),
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            "Builder Base",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = mainTextColor
+                            text = if (tag == "Unknown") "Unknown Tag" else tag,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = primaryColor
                         )
-                        // Simple line separator
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Divider(modifier = Modifier.weight(1f), color = if (isDarkTheme) Color(0xFF334155) else Color.LightGray)
+                        if (playerName != "Unknown Player" && playerName.isNotEmpty()) {
+                             Text(
+                                text = playerName,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = subTextColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Divider(color = if (isDarkTheme) Color(0xFF334155) else Color.LightGray)
+                         Spacer(modifier = Modifier.height(16.dp))
                     }
-                     Spacer(modifier = Modifier.height(16.dp))
                 }
-                items(builderUpgrades) { upgrade ->
-                    DashboardUpgradeCard(
-                        upgrade = upgrade,
-                        cardContainerColor = cardBgColor,
-                        textColor = mainTextColor,
-                        subTextColor = subTextColor,
-                        isDarkTheme = isDarkTheme,
-                        mapper = mapper
-                    )
+
+                val playerHomeUpgrades = upgrades.filter { it.villageType == VillageType.HOME }
+                val playerBuilderUpgrades = upgrades.filter { it.villageType == VillageType.BUILDER_BASE }
+
+                if (playerHomeUpgrades.isNotEmpty()) {
+                     item {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
+                             Icon(
+                                Icons.Default.Home,
+                                contentDescription = null,
+                                tint = Color(0xFF4285F4),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                "Home Village",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = mainTextColor
+                            )
+                        }
+                    }
+                    items(playerHomeUpgrades) { upgrade ->
+                        DashboardUpgradeCard(
+                            upgrade = upgrade,
+                            cardContainerColor = cardBgColor,
+                            textColor = mainTextColor,
+                            subTextColor = subTextColor,
+                            isDarkTheme = isDarkTheme,
+                            mapper = mapper
+                        )
+                    }
+                }
+                
+                if (playerBuilderUpgrades.isNotEmpty()) {
+                    item {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
+                             Icon(
+                                Icons.Default.Build,
+                                contentDescription = null,
+                                tint = Color(0xFFF9AB00),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                "Builder Base",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = mainTextColor
+                            )
+                        }
+                    }
+                    items(playerBuilderUpgrades) { upgrade ->
+                        DashboardUpgradeCard(
+                            upgrade = upgrade,
+                            cardContainerColor = cardBgColor,
+                            textColor = mainTextColor,
+                            subTextColor = subTextColor,
+                            isDarkTheme = isDarkTheme,
+                            mapper = mapper
+                        )
+                    }
                 }
             }
             

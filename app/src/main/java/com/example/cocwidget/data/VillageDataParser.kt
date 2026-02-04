@@ -20,7 +20,9 @@ class VillageDataParser(private val mapper: GameDataMapper) {
         val villageType: VillageType,
         val isUsingBuilderPotion: Boolean = false,
         val isGearUp: Boolean = false,
-        val isSupercharge: Boolean = false
+        val isSupercharge: Boolean = false,
+        val playerTag: String = "",
+        val playerName: String = ""
     ) {
         val remainingTime: String
             get() = formatSeconds(timerSeconds)

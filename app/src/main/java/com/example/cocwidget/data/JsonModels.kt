@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 @Serializable
 data class CocResponse(
     val tag: String? = null,
+    val name: String? = null,
     val timestamp: Long? = null,
     val buildings: List<CocItem>? = null,
     val heroes: List<CocItem>? = null,

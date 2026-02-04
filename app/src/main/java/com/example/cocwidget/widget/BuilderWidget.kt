@@ -2,12 +2,14 @@ package com.example.cocwidget.widget
 
 import android.content.Context
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -49,13 +51,43 @@ import kotlinx.coroutines.flow.first
 class BuilderWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        android.util.Log.d("BuilderWidget", "provideGlance triggered for ID: $id")
-        val repository = UpgradeRepository(context)
+        android.util.Log.d("BuilderWidget", "provideGlance at ${System.currentTimeMillis()}")
+        
+        // Use Hilt EntryPoint to get the singleton repository (fixes constructor error)
+        val appContext = context.applicationContext ?: context
+        val repository = dagger.hilt.android.EntryPointAccessors.fromApplication(
+            appContext,
+            com.example.cocwidget.data.UpgradeRepository.RepositoryEntryPoint::class.java
+        ).upgradeRepository()
+        
         val mapper = GameDataMapper(context)
         
-        val upgrades = repository.upgrades.first()
-        val homeUpgrades = upgrades.filter { it.village == VillageType.HOME }
-        val builderUpgrades = upgrades.filter { it.village == VillageType.BUILDER_BASE }
+        val allUpgrades = repository.upgrades.first()
+        val lastUpdate = repository.lastWidgetUpdateTime.first()
+        val currentTime = System.currentTimeMillis()
+        
+        val lastUpdateText = if (lastUpdate > 0) {
+            val format = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+            format.format(java.util.Date(lastUpdate))
+        } else "--:--:--"
+        
+        // Filter active upgrades or recently completed ones (within 1 minute)
+        val activeUpgrades = allUpgrades.filter { 
+            val endTime = it.startTime + (it.durationMinutes * 60000L)
+            !it.isCompleted || (currentTime - endTime) < 60000 
+        }
+        
+        val homeUpgrades = activeUpgrades.filter { it.village == VillageType.HOME }
+        val builderUpgrades = activeUpgrades.filter { it.village == VillageType.BUILDER_BASE }
+        
+        android.util.Log.d("BuilderWidget", "Data passing to widget: Total Active=${activeUpgrades.size}, Home=${homeUpgrades.size}, BuilderBase=${builderUpgrades.size}")
+        
+        homeUpgrades.forEach { 
+             android.util.Log.d("BuilderWidget", "DISPLAYING [HOME]: ${it.name} (Lvl ${it.currentLevel} -> ${it.targetLevel}) Ends in ${it.durationMinutes}m")
+        }
+        builderUpgrades.forEach { 
+             android.util.Log.d("BuilderWidget", "DISPLAYING [BUILDER_BASE]: ${it.name} (Lvl ${it.currentLevel} -> ${it.targetLevel}) Ends in ${it.durationMinutes}m")
+        }
         
         val homeBuilderCount = repository.homeBuilderCount.first()
         val builderBaseCount = repository.builderBaseBuilderCount.first()
@@ -113,12 +145,12 @@ class BuilderWidget : GlanceAppWidget() {
                             Image(
                                 provider = ImageProvider(android.R.drawable.ic_menu_rotate),
                                 contentDescription = "Sync",
-                                modifier = GlanceModifier.size(16.dp)
+                                modifier = GlanceModifier.fillMaxSize()
                             )
                         }
                     }
 
-                    if (upgrades.isEmpty()) {
+                    if (activeUpgrades.isEmpty()) {
                         Box(
                             modifier = GlanceModifier
                                 .defaultWeight()
@@ -135,67 +167,108 @@ class BuilderWidget : GlanceAppWidget() {
                     } else {
                         Box(modifier = GlanceModifier.defaultWeight().fillMaxWidth()) {
                             LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
-                                if (homeUpgrades.isNotEmpty()) {
+                                // Group by Player Tag
+                                val groupedUpgrades = activeUpgrades.groupBy { it.playerTag.ifEmpty { "Unknown" } }
+                                
+                                groupedUpgrades.forEach { (tag, upgrades) ->
+                                    val playerName = upgrades.firstOrNull()?.playerName?.ifEmpty { "Unknown Player" } ?: "Unknown Player"
+                                    
+                                    // Player Header
                                     item {
-                                        Text(
-                                            text = "Home Village",
-                                            modifier = GlanceModifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                                            style = TextStyle(
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = titleColor
+                                        Spacer(modifier = GlanceModifier.height(12.dp))
+                                        Column(modifier = GlanceModifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                                            Text(
+                                                text = if (tag == "Unknown") "Unknown Tag" else tag, 
+                                                style = TextStyle(
+                                                    fontSize = 16.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = primaryColor
+                                                )
                                             )
-                                        )
+                                            if (playerName != "Unknown Player" && playerName.isNotEmpty()) {
+                                                Text(
+                                                    text = playerName, 
+                                                    style = TextStyle(
+                                                        fontSize = 11.sp,
+                                                        color = subTextColor
+                                                    )
+                                                )
+                                            }
+                                            Spacer(modifier = GlanceModifier.height(4.dp))
+                                        }
                                     }
-                                    items(homeUpgrades, itemId = { it.id.hashCode().toLong() }) { upgrade ->
-                                        val finalDataId = if (upgrade.dataId == 0) {
-                                            upgrade.id.split("_").firstOrNull()?.toIntOrNull() ?: 0
-                                        } else {
-                                            upgrade.dataId
+
+                                    // Filter Items for this player
+                                    val homeUpgrades = upgrades.filter { it.village == VillageType.HOME }
+                                    val builderUpgrades = upgrades.filter { it.village == VillageType.BUILDER_BASE }
+
+                                    // Home Village
+                                    if (homeUpgrades.isNotEmpty()) {
+                                        item {
+                                            Text(
+                                                text = "Home Village",
+                                                modifier = GlanceModifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                style = TextStyle(
+                                                    fontSize = 12.sp, // Smaller section header
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = titleColor
+                                                )
+                                            )
                                         }
-                                        val displayName = if (upgrade.name.startsWith("Item") || upgrade.name.startsWith("Unknown")) {
-                                            mapper.getNameById(finalDataId, upgrade.village)
-                                        } else {
-                                            upgrade.name
+                                        items(homeUpgrades, itemId = { it.id.hashCode().toLong() }) { upgrade ->
+                                            val finalDataId = if (upgrade.dataId == 0) {
+                                                upgrade.id.split("_").firstOrNull()?.toIntOrNull() ?: 0
+                                            } else {
+                                                upgrade.dataId
+                                            }
+                                            val displayName = if (upgrade.name.startsWith("Item") || upgrade.name.startsWith("Unknown")) {
+                                                mapper.getNameById(finalDataId, upgrade.village)
+                                            } else {
+                                                upgrade.name
+                                            }
+                                            
+                                            Column {
+                                                ModernUpgradeItem(displayName, upgrade, titleColor, primaryColor, progressTrackColor, cardBgColor, subTextColor, backgroundColor)
+                                                Spacer(modifier = GlanceModifier.height(12.dp))
+                                            }
                                         }
-                                        
-                                        Column {
-                                            ModernUpgradeItem(displayName, upgrade, titleColor, primaryColor, progressTrackColor, cardBgColor, subTextColor, backgroundColor)
-                                            Spacer(modifier = GlanceModifier.height(12.dp))
+                                    }
+
+                                    // Builder Base
+                                    if (builderUpgrades.isNotEmpty()) {
+                                        item {
+                                            Spacer(modifier = GlanceModifier.height(4.dp))
+                                            Text(
+                                                text = "Builder Base",
+                                                modifier = GlanceModifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                style = TextStyle(
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = titleColor
+                                                )
+                                            )
+                                        }
+                                        items(builderUpgrades, itemId = { it.id.hashCode().toLong() }) { upgrade ->
+                                            val finalDataId = if (upgrade.dataId == 0) {
+                                                upgrade.id.split("_").firstOrNull()?.toIntOrNull() ?: 0
+                                            } else {
+                                                upgrade.dataId
+                                            }
+                                            val displayName = if (upgrade.name.startsWith("Item") || upgrade.name.startsWith("Unknown")) {
+                                                mapper.getNameById(finalDataId, upgrade.village)
+                                            } else {
+                                                upgrade.name
+                                            }
+
+                                            Column {
+                                                ModernUpgradeItem(displayName, upgrade, titleColor, primaryColor, progressTrackColor, cardBgColor, subTextColor, backgroundColor)
+                                                Spacer(modifier = GlanceModifier.height(12.dp))
+                                            }
                                         }
                                     }
                                 }
-
-                                if (builderUpgrades.isNotEmpty()) {
-                                    item {
-                                        Spacer(modifier = GlanceModifier.height(4.dp))
-                                        Text(
-                                            text = "Builder Base",
-                                            modifier = GlanceModifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                                            style = TextStyle(
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = titleColor
-                                            )
-                                        )
-                                    }
-                                    items(builderUpgrades, itemId = { it.id.hashCode().toLong() }) { upgrade ->
-                                        val finalDataId = if (upgrade.dataId == 0) {
-                                            upgrade.id.split("_").firstOrNull()?.toIntOrNull() ?: 0
-                                        } else {
-                                            upgrade.dataId
-                                        }
-                                        val displayName = if (upgrade.name.startsWith("Item") || upgrade.name.startsWith("Unknown")) {
-                                            mapper.getNameById(finalDataId, upgrade.village)
-                                        } else {
-                                            upgrade.name
-                                        }
-
-                                        Column {
-                                            ModernUpgradeItem(displayName, upgrade, titleColor, primaryColor, progressTrackColor, cardBgColor, subTextColor, backgroundColor)
-                                            Spacer(modifier = GlanceModifier.height(12.dp))
-                                        }
-                                    }
+                                item {
+                                    Spacer(modifier = GlanceModifier.height(12.dp))
                                 }
                             }
                         }
@@ -208,7 +281,7 @@ class BuilderWidget : GlanceAppWidget() {
                         modifier = GlanceModifier.fillMaxWidth().padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val builderActive = upgrades.count { it.type.category == UpgradeCategory.BUILDER }
+                        val builderActive = activeUpgrades.count { it.type.category == UpgradeCategory.BUILDER }
                         val totalBuilders = homeBuilderCount + builderBaseCount
                         
                         Row(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
@@ -230,7 +303,7 @@ class BuilderWidget : GlanceAppWidget() {
                         }
                         
                         Text(
-                            text = "$builderActive/$totalBuilders ACTIVE",
+                            text = "SYNC: $lastUpdateText | $builderActive/$totalBuilders ACTIVE",
                             style = TextStyle(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -296,6 +369,10 @@ class BuilderWidget : GlanceAppWidget() {
                         text = "Level ${upgrade.currentLevel} → ${upgrade.targetLevel}",
                         style = TextStyle(fontSize = 10.sp, color = subTextColor)
                     )
+                    Text(
+                        text = "Done: " + formatCompletionTime(upgrade.endTime),
+                        style = TextStyle(fontSize = 10.sp, color = subTextColor)
+                    )
                 }
 
                 Text(
@@ -321,21 +398,30 @@ class BuilderWidget : GlanceAppWidget() {
         }
     }
 
+    private fun formatCompletionTime(endTime: Long): String {
+        val date = java.util.Date(endTime)
+        val format = java.text.SimpleDateFormat("MMM dd, HH:mm", java.util.Locale.getDefault())
+        return format.format(date)
+    }
+
     private fun formatDuration(startTime: Long, durationMinutes: Long): String {
-        val endTime = startTime + (durationMinutes * 1000L * 60)
-        val remaining = endTime - System.currentTimeMillis()
+        val currentTime = System.currentTimeMillis()
+        val endTime = startTime + (durationMinutes * 60000L) // Convert minutes to milliseconds
+        val remaining = endTime - currentTime
+        
         if (remaining <= 0) return "Done"
-
-        val hours = remaining / (1000 * 60 * 60)
-        val minutes = (remaining / (1000 * 60)) % 60
-        val seconds = (remaining / 1000) % 60
-        val days = hours / 24
-        val remHours = hours % 24
-
+        
+        val seconds = remaining / 1000
+        val days = seconds / 86400
+        val hours = (seconds % 86400) / 3600
+        val minutes = (seconds % 3600) / 60
+        val secs = seconds % 60
+        
         return when {
-            days > 0 -> "${days}d ${remHours}h ${minutes}m ${seconds}s"
-            hours > 0 -> "${hours}h ${minutes}m ${seconds}s"
-            else -> "${minutes}m ${seconds}s"
+            days > 0 -> "${days}d ${hours}h"
+            hours > 0 -> "${hours}h ${minutes}m"
+            minutes > 0 -> "${minutes}m ${secs}s"
+            else -> "${secs}s"
         }
     }
 }
@@ -346,13 +432,12 @@ class RefreshAction : ActionCallback {
         glanceId: GlanceId,
         parameters: androidx.glance.action.ActionParameters
     ) {
-        android.util.Log.d("BuilderWidget", "RefreshAction triggered from widget!")
+        android.util.Log.d("BuilderWidget", "MANUAL REFRESH: User clicked sync button.")
         try {
-            // Force update this specific widget instance
-            BuilderWidget().update(context, glanceId)
-            android.util.Log.d("BuilderWidget", "Manual update call completed.")
+            com.example.cocwidget.receiver.WidgetUpdateReceiver.sendImmediateUpdate(context)
+            android.util.Log.d("BuilderWidget", "Manual refresh broadcast sent.")
         } catch (e: Exception) {
-            android.util.Log.e("BuilderWidget", "Manual update failed", e)
+            android.util.Log.e("BuilderWidget", "Manual refresh failed", e)
         }
     }
 }
