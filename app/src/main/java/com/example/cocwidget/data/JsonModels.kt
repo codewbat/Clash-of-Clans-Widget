@@ -1,6 +1,7 @@
 package com.example.cocwidget.data
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class CocResponse(
@@ -22,8 +23,10 @@ data class CocResponse(
 
 @Serializable
 data class CocItem(
-    val data: Int, // ID
-    val lvl: Int? = null,
-    val timer: Long? = null, // Remaining seconds
-    val helper_recurrent: Boolean? = null
+    val data: JsonElement? = null, // ID
+    val id: JsonElement? = null, // ID
+    val lvl: JsonElement? = null,
+    val timer: JsonElement? = null, // Remaining seconds
+    val helper_recurrent: Boolean? = null,
+    val gear_up: JsonElement? = null
 )

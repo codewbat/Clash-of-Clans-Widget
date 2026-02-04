@@ -1,46 +1,58 @@
 package com.example.cocwidget.widget
 
 import android.content.Context
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.action.actionStartActivity
+import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.LinearProgressIndicator
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.appWidgetBackground
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
-import androidx.glance.layout.*
+import androidx.glance.color.ColorProvider
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import androidx.compose.ui.graphics.Color
-import androidx.glance.action.actionStartActivity
-import androidx.glance.action.clickable
-import androidx.glance.appwidget.lazy.LazyColumn
-import androidx.glance.appwidget.lazy.items
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.glance.Image
-import androidx.glance.ImageProvider
-import androidx.glance.appwidget.LinearProgressIndicator
-import androidx.glance.appwidget.appWidgetBackground
-import androidx.glance.appwidget.cornerRadius
-import androidx.glance.color.ColorProvider
-import androidx.room.util.copy
 import com.example.cocwidget.MainActivity
-import com.example.cocwidget.R
 import com.example.cocwidget.data.GameDataMapper
+import com.example.cocwidget.data.UpgradeCategory
 import com.example.cocwidget.data.UpgradeItem
 import com.example.cocwidget.data.UpgradeRepository
 import com.example.cocwidget.data.UpgradeType
 import com.example.cocwidget.data.VillageType
-import kotlinx.coroutines.flow.first
-import com.example.cocwidget.data.UpgradeCategory
 import com.example.cocwidget.data.category
+import kotlinx.coroutines.flow.first
 
 class BuilderWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        android.util.Log.d("BuilderWidget", "provideGlance triggered for ID: $id")
         val repository = UpgradeRepository(context)
         val mapper = GameDataMapper(context)
+        
         val upgrades = repository.upgrades.first()
         val homeUpgrades = upgrades.filter { it.village == VillageType.HOME }
         val builderUpgrades = upgrades.filter { it.village == VillageType.BUILDER_BASE }
@@ -48,107 +60,142 @@ class BuilderWidget : GlanceAppWidget() {
         val homeBuilderCount = repository.homeBuilderCount.first()
         val builderBaseCount = repository.builderBaseBuilderCount.first()
 
-        provideContent {
-            val backgroundColor = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF1A1C1E))
-            val titleColor = ColorProvider(day = Color(0xFF202124), night = Color(0xFFE8EAED))
-            val sectionColor = ColorProvider(day = Color(0xFF1967D2), night = Color(0xFF8AB4F8))
-            val textColor = ColorProvider(day = Color(0xFF3C4043), night = Color(0xFFE8EAED))
-            val timerColor = ColorProvider(day = Color(0xFF34A853), night = Color(0xFF81C995))
-            val progressTrackColor = ColorProvider(day = Color(0xFFDADCE0), night = Color(0xFF3C4043))
-            val iconBgColor = ColorProvider(day = Color(0xFFE8EAED), night = Color(0xFF3C4043))
+        // UI Colors using Glance ColorProvider
+        val backgroundColor = ColorProvider(day = Color(0xFF0F172A), night = Color(0xFF0F172A))
+        val cardBgColor = ColorProvider(day = Color(0xFF1E293B), night = Color(0xFF1E293B))
+        val primaryColor = ColorProvider(day = Color(0xFF4285F4), night = Color(0xFF4285F4))
+        val titleColor = ColorProvider(day = Color.White, night = Color.White)
+        val subTextColor = ColorProvider(day = Color(0xFF94A3B8), night = Color(0xFF94A3B8))
+        val progressTrackColor = ColorProvider(day = Color(0xFF334155), night = Color(0xFF334155))
 
+        provideContent {
             Box(
                 modifier = GlanceModifier
                     .fillMaxSize()
                     .appWidgetBackground()
                     .background(backgroundColor)
                     .cornerRadius(24.dp)
-                    .padding(16.dp)
+                    .padding(14.dp)
                     .clickable(actionStartActivity<MainActivity>())
             ) {
                 Column(modifier = GlanceModifier.fillMaxSize()) {
                     // Header
                     Row(
-                        modifier = GlanceModifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally, // Simplified
+                        modifier = GlanceModifier.fillMaxWidth().padding(bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "Builder Tracker",
-                            style = TextStyle(
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = titleColor
+                        Column(modifier = GlanceModifier.defaultWeight()) {
+                            Text(
+                                text = "Dashboard",
+                                style = TextStyle(
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = titleColor
+                                )
                             )
-                        )
+                            Text(
+                                text = "Empire Overview",
+                                style = TextStyle(
+                                    fontSize = 12.sp,
+                                    color = subTextColor
+                                )
+                            )
+                        }
+                        
+                        Box(
+                            modifier = GlanceModifier
+                                .size(32.dp)
+                                .cornerRadius(16.dp)
+                                .background(cardBgColor)
+                                .clickable(actionRunCallback<RefreshAction>()),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                provider = ImageProvider(android.R.drawable.ic_menu_rotate),
+                                contentDescription = "Sync",
+                                modifier = GlanceModifier.size(16.dp)
+                            )
+                        }
                     }
-
-                    Spacer(modifier = GlanceModifier.height(12.dp))
 
                     if (upgrades.isEmpty()) {
                         Box(
-                            modifier = GlanceModifier.defaultWeight(),
+                            modifier = GlanceModifier
+                                .defaultWeight()
+                                .fillMaxWidth()
+                                .background(cardBgColor)
+                                .cornerRadius(20.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "No active upgrades",
-                                style = TextStyle(color = textColor, fontSize = 14.sp)
+                                text = "No Active Upgrades",
+                                style = TextStyle(color = subTextColor, fontSize = 14.sp)
                             )
                         }
                     } else {
-                        LazyColumn(modifier = GlanceModifier.defaultWeight()) {
-                            if (homeUpgrades.isNotEmpty()) {
-                                item {
-                                    Text(
-                                        text = "HOME VILLAGE",
-                                        style = TextStyle(
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = sectionColor
-                                        ),
-                                        modifier = GlanceModifier.padding(bottom = 8.dp)
-                                    )
-                                }
-                                items(homeUpgrades) { upgrade ->
-                                    val finalDataId = if (upgrade.dataId == 0) {
-                                        upgrade.id.split("_").firstOrNull()?.toIntOrNull() ?: 0
-                                    } else {
-                                        upgrade.dataId
+                        Box(modifier = GlanceModifier.defaultWeight().fillMaxWidth()) {
+                            LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
+                                if (homeUpgrades.isNotEmpty()) {
+                                    item {
+                                        Text(
+                                            text = "Home Village",
+                                            modifier = GlanceModifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                            style = TextStyle(
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = titleColor
+                                            )
+                                        )
                                     }
-                                    val displayName = if (upgrade.name.startsWith("Item ") || upgrade.name.startsWith("Unknown")) {
-                                        mapper.getNameById(finalDataId, upgrade.village)
-                                    } else {
-                                        upgrade.name
+                                    items(homeUpgrades, itemId = { it.id.hashCode().toLong() }) { upgrade ->
+                                        val finalDataId = if (upgrade.dataId == 0) {
+                                            upgrade.id.split("_").firstOrNull()?.toIntOrNull() ?: 0
+                                        } else {
+                                            upgrade.dataId
+                                        }
+                                        val displayName = if (upgrade.name.startsWith("Item") || upgrade.name.startsWith("Unknown")) {
+                                            mapper.getNameById(finalDataId, upgrade.village)
+                                        } else {
+                                            upgrade.name
+                                        }
+                                        
+                                        Column {
+                                            ModernUpgradeItem(displayName, upgrade, titleColor, primaryColor, progressTrackColor, cardBgColor, subTextColor, backgroundColor)
+                                            Spacer(modifier = GlanceModifier.height(12.dp))
+                                        }
                                     }
-                                    ModernUpgradeItem(displayName, upgrade, textColor, timerColor, progressTrackColor, iconBgColor)
                                 }
-                            }
 
-                            if (builderUpgrades.isNotEmpty()) {
-                                item {
-                                    Spacer(modifier = GlanceModifier.height(8.dp))
-                                    Text(
-                                        text = "BUILDER BASE",
-                                        style = TextStyle(
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = sectionColor
-                                        ),
-                                        modifier = GlanceModifier.padding(bottom = 8.dp, top = 8.dp)
-                                    )
-                                }
-                                items(builderUpgrades) { upgrade ->
-                                    val finalDataId = if (upgrade.dataId == 0) {
-                                        upgrade.id.split("_").firstOrNull()?.toIntOrNull() ?: 0
-                                    } else {
-                                        upgrade.dataId
+                                if (builderUpgrades.isNotEmpty()) {
+                                    item {
+                                        Spacer(modifier = GlanceModifier.height(4.dp))
+                                        Text(
+                                            text = "Builder Base",
+                                            modifier = GlanceModifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                            style = TextStyle(
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = titleColor
+                                            )
+                                        )
                                     }
-                                    val displayName = if (upgrade.name.startsWith("Item ") || upgrade.name.startsWith("Unknown")) {
-                                        mapper.getNameById(finalDataId, upgrade.village)
-                                    } else {
-                                        upgrade.name
+                                    items(builderUpgrades, itemId = { it.id.hashCode().toLong() }) { upgrade ->
+                                        val finalDataId = if (upgrade.dataId == 0) {
+                                            upgrade.id.split("_").firstOrNull()?.toIntOrNull() ?: 0
+                                        } else {
+                                            upgrade.dataId
+                                        }
+                                        val displayName = if (upgrade.name.startsWith("Item") || upgrade.name.startsWith("Unknown")) {
+                                            mapper.getNameById(finalDataId, upgrade.village)
+                                        } else {
+                                            upgrade.name
+                                        }
+
+                                        Column {
+                                            ModernUpgradeItem(displayName, upgrade, titleColor, primaryColor, progressTrackColor, cardBgColor, subTextColor, backgroundColor)
+                                            Spacer(modifier = GlanceModifier.height(12.dp))
+                                        }
                                     }
-                                    ModernUpgradeItem(displayName, upgrade, textColor, timerColor, progressTrackColor, iconBgColor)
                                 }
                             }
                         }
@@ -156,53 +203,30 @@ class BuilderWidget : GlanceAppWidget() {
 
                     // Footer
                     Spacer(modifier = GlanceModifier.height(8.dp))
-                    Box(modifier = GlanceModifier.fillMaxWidth().height(1.dp).background(progressTrackColor)) {}
-                    Spacer(modifier = GlanceModifier.height(8.dp))
                     
                     Row(
-                        modifier = GlanceModifier.fillMaxWidth(),
+                        modifier = GlanceModifier.fillMaxWidth().padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val builderActive = upgrades.count { it.type.category == UpgradeCategory.BUILDER }
-                        val labActive = upgrades.count { it.type.category == UpgradeCategory.LAB }
-                        val petActive = upgrades.count { it.type.category == UpgradeCategory.PET }
                         val totalBuilders = homeBuilderCount + builderBaseCount
                         
-                        Column(modifier = GlanceModifier.defaultWeight()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                // Green Dot
-                                Box(
-                                    modifier = GlanceModifier
-                                        .size(8.dp)
-                                        .cornerRadius(4.dp)
-                                        .background(Color(0xFF34A853))
-                                ) {}
-                                Spacer(modifier = GlanceModifier.width(6.dp))
-                                Text(
-                                    text = if (builderActive >= totalBuilders) "ALL BUILDERS BUSY" else "BUILDERS AVAILABLE",
-                                    style = TextStyle(
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = textColor
-                                    )
+                        Row(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = GlanceModifier
+                                    .size(8.dp)
+                                    .cornerRadius(4.dp)
+                                    .background(if (builderActive >= totalBuilders) ColorProvider(day = Color(0xFFF9AB00), night = Color(0xFFF9AB00)) else ColorProvider(day = Color(0xFF34A853), night = Color(0xFF34A853)))
+                            ) {}
+                            Spacer(modifier = GlanceModifier.width(8.dp))
+                            Text(
+                                text = if (builderActive >= totalBuilders) "ALL BUILDERS BUSY" else "BUILDERS AVAILABLE",
+                                style = TextStyle(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = subTextColor
                                 )
-                            }
-                            
-                            if (labActive > 0 || petActive > 0) {
-                                val extraText = buildString {
-                                    if (labActive > 0) append("$labActive Lab Active")
-                                    if (labActive > 0 && petActive > 0) append(" • ")
-                                    if (petActive > 0) append("$petActive Pet Active")
-                                }
-                                Text(
-                                    text = extraText,
-                                    style = TextStyle(
-                                        fontSize = 9.sp,
-                                        color = textColor
-                                    ),
-                                    modifier = GlanceModifier.padding(top = 2.dp, start = 14.dp)
-                                )
-                            }
+                            )
                         }
                         
                         Text(
@@ -210,7 +234,7 @@ class BuilderWidget : GlanceAppWidget() {
                             style = TextStyle(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = textColor
+                                color = titleColor
                             )
                         )
                     }
@@ -226,19 +250,26 @@ class BuilderWidget : GlanceAppWidget() {
         textColor: ColorProvider,
         timerColor: ColorProvider,
         progressTrackColor: ColorProvider,
-        iconBgColor: ColorProvider
+        cardBgColor: ColorProvider,
+        subTextColor: ColorProvider,
+        backgroundColor: ColorProvider
     ) {
-        Column(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Column(
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .background(cardBgColor)
+                .cornerRadius(20.dp)
+                .padding(16.dp)
+        ) {
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Circular Icon Background
                 Box(
                     modifier = GlanceModifier
                         .size(32.dp)
                         .cornerRadius(16.dp)
-                        .background(iconBgColor),
+                        .background(backgroundColor),
                     contentAlignment = Alignment.Center
                 ) {
                     val iconRes = getIconResourceForType(upgrade.type)
@@ -249,42 +280,37 @@ class BuilderWidget : GlanceAppWidget() {
                     )
                 }
 
-                Spacer(modifier = GlanceModifier.width(12.dp))
+                Spacer(modifier = GlanceModifier.width(10.dp))
 
-                Text(
-                    text = name,
-                    modifier = GlanceModifier.defaultWeight(),
-                    maxLines = 1,
-                    style = TextStyle(fontSize = 14.sp, color = textColor, fontWeight = FontWeight.Medium)
-                )
+                Column(modifier = GlanceModifier.defaultWeight()) {
+                    Text(
+                        text = name,
+                        maxLines = 1,
+                        style = TextStyle(
+                            fontSize = 13.sp,
+                            color = textColor,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                    Text(
+                        text = "Level ${upgrade.currentLevel} → ${upgrade.targetLevel}",
+                        style = TextStyle(fontSize = 10.sp, color = subTextColor)
+                    )
+                }
 
                 Text(
                     text = formatDuration(upgrade.startTime, upgrade.durationMinutes),
                     style = TextStyle(
-                        fontSize = 14.sp,
-                        color = timerColor,
+                        fontSize = 13.sp,
+                        color = textColor,
                         fontWeight = FontWeight.Bold
                     )
                 )
             }
-
-            Spacer(modifier = GlanceModifier.height(6.dp))
-
-            // Progress Bar
-            LinearProgressIndicator(
-                progress = upgrade.progress,
-                modifier = GlanceModifier.fillMaxWidth().height(4.dp).cornerRadius(2.dp),
-                color = timerColor,
-                backgroundColor = progressTrackColor
-            )
         }
     }
 
     private fun getIconResourceForType(type: UpgradeType): Int {
-        // Since Glance can't easily use VectorDrawables from Icons.Default, 
-        // we should ideally have drawable resources. 
-        // For now, I'll use some standard Android drawables as placeholders or just one if not found.
-        // In a real app, you'd add Archer Tower icon etc. to res/drawable.
         return when (type) {
             UpgradeType.BUILDING -> android.R.drawable.ic_menu_edit
             UpgradeType.HERO -> android.R.drawable.star_on
@@ -302,13 +328,31 @@ class BuilderWidget : GlanceAppWidget() {
 
         val hours = remaining / (1000 * 60 * 60)
         val minutes = (remaining / (1000 * 60)) % 60
+        val seconds = (remaining / 1000) % 60
         val days = hours / 24
         val remHours = hours % 24
 
         return when {
-            days > 0 -> "${days}d ${remHours}h"
-            hours > 0 -> "${hours}h ${minutes}m"
-            else -> "${minutes}m"
+            days > 0 -> "${days}d ${remHours}h ${minutes}m ${seconds}s"
+            hours > 0 -> "${hours}h ${minutes}m ${seconds}s"
+            else -> "${minutes}m ${seconds}s"
+        }
+    }
+}
+
+class RefreshAction : ActionCallback {
+    override suspend fun onAction(
+        context: Context,
+        glanceId: GlanceId,
+        parameters: androidx.glance.action.ActionParameters
+    ) {
+        android.util.Log.d("BuilderWidget", "RefreshAction triggered from widget!")
+        try {
+            // Force update this specific widget instance
+            BuilderWidget().update(context, glanceId)
+            android.util.Log.d("BuilderWidget", "Manual update call completed.")
+        } catch (e: Exception) {
+            android.util.Log.e("BuilderWidget", "Manual update failed", e)
         }
     }
 }

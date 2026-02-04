@@ -16,6 +16,7 @@ class VillageDataParser(private val mapper: GameDataMapper) {
         val currentLevel: Int,
         val targetLevel: Int,
         val timerSeconds: Int,
+        val progress: Float, // Pass explicit progress
         val villageType: VillageType,
         val isUsingBuilderPotion: Boolean = false,
         val isGearUp: Boolean = false,
@@ -33,17 +34,6 @@ class VillageDataParser(private val mapper: GameDataMapper) {
         
         val completionTimeFormatted: String
             get() = SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault()).format(completionTime)
-        
-        val progress: Float
-            get() {
-                // Heuristic: Assume max upgrade time is ~16 days (standard high level).
-                // This gives a visual "closeness to completion" without knowing exact total.
-                val maxSeconds = 16 * 24 * 60 * 60 // 16 days in seconds
-                
-                // If remaining is more than max, show 5%. Otherwise calculate ratio.
-                val ratio = 1f - (timerSeconds.toFloat() / maxSeconds)
-                return ratio.coerceIn(0.05f, 1f)
-            }
     }
     
     fun parseVillageData(jsonString: String): List<ParsedUpgrade> {
@@ -103,6 +93,7 @@ class VillageDataParser(private val mapper: GameDataMapper) {
                     currentLevel = targetLevel, // 'lvl' in JSON is Current Level
                     targetLevel = targetLevel + 1, // Upgrading TO next level
                     timerSeconds = timer,
+                    progress = 0f, // Initial sync progress
                     villageType = villageType,
                     isUsingBuilderPotion = isUsingBuilderPotion,
                     isGearUp = isGearUp,
@@ -133,6 +124,7 @@ class VillageDataParser(private val mapper: GameDataMapper) {
                     currentLevel = targetLevel,
                     targetLevel = targetLevel + 1,
                     timerSeconds = timer,
+                    progress = 0f,
                     villageType = VillageType.HOME
                 ))
             }
@@ -161,6 +153,7 @@ class VillageDataParser(private val mapper: GameDataMapper) {
                     currentLevel = targetLevel,
                     targetLevel = targetLevel + 1,
                     timerSeconds = timer,
+                    progress = 0f,
                     villageType = VillageType.HOME,
                     isUsingBuilderPotion = isUsingBuilderPotion
                 ))
@@ -173,12 +166,13 @@ class VillageDataParser(private val mapper: GameDataMapper) {
             val days = seconds / 86400
             val hours = (seconds % 86400) / 3600
             val minutes = (seconds % 3600) / 60
+            val remainingSeconds = seconds % 60
             
             return when {
-                days > 0 -> "${days}d ${hours}h ${minutes}m"
-                hours > 0 -> "${hours}h ${minutes}m"
-                minutes > 0 -> "${minutes}m"
-                else -> "Complete!"
+                days > 0 -> "${days}d ${hours}h ${minutes}m ${remainingSeconds}s"
+                hours > 0 -> "${hours}h ${minutes}m ${remainingSeconds}s"
+                minutes > 0 -> "${minutes}m ${remainingSeconds}s"
+                else -> "${remainingSeconds}s"
             }
         }
     }

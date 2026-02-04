@@ -8,14 +8,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Brightness4
 import androidx.compose.material.icons.filled.Brightness7
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
@@ -29,7 +27,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import com.example.cocwidget.widget.BuilderWidget
 import androidx.glance.appwidget.updateAll
-
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,7 +34,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -50,8 +46,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.*
 
 
 @Composable
@@ -66,8 +60,10 @@ fun UpgradeTrackerScreen(
     var isLoading by remember { mutableStateOf(true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     
-    // Persistence
+    // Persistence - This is the original raw JSON if needed
     val savedJson by viewModel.villageJson.collectAsState()
+    // Processed upgrades from Repository
+    val repositoryUpgrades by viewModel.upgrades.collectAsState()
     // ADD THIS LINE
     // UI State
     var showJsonDialog by remember { mutableStateOf(false) }
@@ -103,35 +99,34 @@ fun UpgradeTrackerScreen(
         return
     }
 
-    val parser = remember(mapper) { VillageDataParser(mapper!!) }
+    // val parser = remember(mapper) { VillageDataParser(mapper!!) } // Removing local parser dependency for dashboard
     
     var jsonInput by remember { mutableStateOf("") }
-    // Initialize jsonInput from savedJson
-    LaunchedEffect(savedJson) {
-        if (jsonInput.isBlank() && savedJson.isNotBlank()) {
-            jsonInput = savedJson
-        }
-    }
-    
-    var parsedUpgrades by remember { mutableStateOf<List<ParsedUpgrade>>(emptyList()) }
-    var currentTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val currentTime by viewModel.currentTime.collectAsState()
 
-    // Auto-parse
-    LaunchedEffect(jsonInput, mapper) {
-        if (mapper != null && jsonInput.isNotBlank()) {
-             try {
-                parsedUpgrades = parser.parseVillageData(jsonInput)
-            } catch (e: Exception) { /* Ignore */ }
-        }
+    // Local processing of upgrades list for UI mapping
+    val parsedUpgrades = repositoryUpgrades.map { item ->
+         com.example.cocwidget.data.VillageDataParser.ParsedUpgrade(
+            id = item.id,
+            dataId = item.dataId,
+            name = item.name,
+            type = when(item.type) {
+                com.example.cocwidget.data.UpgradeType.BUILDING -> "Building"
+                com.example.cocwidget.data.UpgradeType.HERO -> "Hero"
+                com.example.cocwidget.data.UpgradeType.TROOP -> "Troop"
+                com.example.cocwidget.data.UpgradeType.SPELL -> "Spell"
+                com.example.cocwidget.data.UpgradeType.PET -> "Pet"
+                com.example.cocwidget.data.UpgradeType.SIEGE -> "Siege Machine"
+                else -> "Other"
+            },
+            currentLevel = item.currentLevel,
+            targetLevel = item.targetLevel,
+            timerSeconds = ((item.durationMinutes * 60) - ((currentTime - item.startTime) / 1000)).toInt().coerceAtLeast(0),
+            progress = item.progress,
+            villageType = item.village
+        )
     }
-    
-    // Timer
-    LaunchedEffect(key1 = true) {
-        while (true) {
-            delay(1000)
-            currentTime = System.currentTimeMillis()
-        }
-    }
+
 
     // Colors
     val backgroundColor = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF5F5F7)
@@ -152,14 +147,11 @@ fun UpgradeTrackerScreen(
                 onJsonChange = { jsonInput = it },
                 onSync = {
                     try {
-                        parsedUpgrades = parser.parseVillageData(jsonInput)
-                        viewModel.saveVillageJson(jsonInput)
+                        // parsedUpgrades = parser.parseVillageData(jsonInput) // No longer needed locally
+                        viewModel.importJson(jsonInput) // This now replaces data in repository
+                        viewModel.saveVillageJson(jsonInput) // Keep raw for reference if needed
+                        jsonInput = "" // Clear input after successful sync
                         showJsonDialog = false
-                        // Update Widget
-
-                        scope.launch {
-                            BuilderWidget().updateAll(context)
-                        }
                     } catch (e: Exception) { }
                 },
                 onDismiss = { showJsonDialog = false },
@@ -226,7 +218,10 @@ fun UpgradeTrackerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 24.dp)
-                        .clickable { showJsonDialog = true },
+                        .clickable { 
+                            jsonInput = "" // Clear for new sync
+                            showJsonDialog = true 
+                        },
                     shape = RoundedCornerShape(100.dp), // Pill shape as per design
                     colors = CardDefaults.cardColors(containerColor = primaryColor)
                 ) {
@@ -248,8 +243,11 @@ fun UpgradeTrackerScreen(
                             style = MaterialTheme.typography.titleMedium
                         )
                         Spacer(modifier = Modifier.weight(1f))
+                        
+                        // Show when last sync was
+                        val lastSyncLabel = if (savedJson.isNotEmpty()) "RECENT" else "NEVER"
                         Text(
-                            "LAST: JUST NOW >", // Could make this dynamic
+                            "LAST: $lastSyncLabel >", 
                             color = onPrimaryColor.copy(alpha = 0.8f),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold
@@ -504,8 +502,13 @@ fun DashboardUpgradeCard(
                         verticalAlignment = Alignment.Top
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
+                            val finalDataId = if (upgrade.dataId == 0) {
+                                upgrade.id.split("_").firstOrNull()?.toIntOrNull() ?: 0
+                            } else {
+                                upgrade.dataId
+                            }
                             val displayName = if (upgrade.name.startsWith("Item") || upgrade.name.startsWith("Unknown")) {
-                                mapper?.getNameById(upgrade.dataId, upgrade.villageType) ?: upgrade.name
+                                mapper?.getNameById(finalDataId, upgrade.villageType) ?: upgrade.name
                             } else {
                                 upgrade.name
                             }
@@ -516,7 +519,7 @@ fun DashboardUpgradeCard(
                                 color = textColor
                             )
                             Text(
-                                "ID: ${upgrade.dataId}",
+                                "ID: $finalDataId",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = subTextColor
                             )
@@ -599,30 +602,8 @@ fun DashboardUpgradeCard(
                         color = subTextColor,
                         fontWeight = FontWeight.Bold
                     )
-                     Spacer(modifier = Modifier.height(4.dp))
-                     
-                     val progressInt = (upgrade.progress * 100).toInt()
-                     Text(
-                        "$progressInt%",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF00C853)
-                    )
                 }
             }
-            
-            Spacer(modifier = Modifier.height(12.dp))
-            
-            // Progress Bar
-            LinearProgressIndicator(
-                progress = { upgrade.progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp)),
-                color = Color(0xFF00Bfa5),
-                trackColor = if (isDarkTheme) Color(0xFF334155) else Color(0xFFEEEEEE),
-            )
         }
     }
 }

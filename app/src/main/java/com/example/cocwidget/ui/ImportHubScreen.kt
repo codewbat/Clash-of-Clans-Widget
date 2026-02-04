@@ -158,16 +158,6 @@ fun ImportHubScreen(
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         Row(modifier = Modifier.fillMaxSize()) {
                             // Line Numbers
-                            Column(modifier = Modifier.padding(end = 16.dp)) {
-                                (1..15).forEach { i ->
-                                    Text(
-                                        text = "%02d".format(i),
-                                        style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp),
-                                        color = lineNumberColor
-                                    )
-                                }
-                            }
-                            
                             // Text Input
                             BasicTextField(
                                 value = jsonText,
@@ -185,23 +175,7 @@ fun ImportHubScreen(
                             )
                         }
 
-                        // Paste Button (Floating)
-                        Button(
-                            onClick = { 
-                                clipboardManager.getText()?.text?.let { 
-                                    jsonText = it
-                                    onJsonChange(it)
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = buttonColor),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
-                             border = androidx.compose.foundation.BorderStroke(1.dp, borderColor)
-                        ) {
-                            Icon(Icons.Default.ContentPaste, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("PASTE FROM CLIPBOARD", color = Color.White, fontSize = 12.sp)
-                        }
+
                     }
                 }
             }
@@ -226,7 +200,12 @@ fun ImportHubScreen(
 
             // Sync Button
             Button(
-                onClick = onSync,
+                onClick = {
+                    if (jsonText.isNotBlank()) {
+                        onSync()
+                        onDismiss() // Call dismiss after triggering sync
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
@@ -237,7 +216,7 @@ fun ImportHubScreen(
             ) {
                  Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White) 
                  Spacer(modifier = Modifier.width(8.dp))
-                Text("Sync & Update Hub", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Upload Json", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
 
             Spacer(modifier = Modifier.height(24.dp))

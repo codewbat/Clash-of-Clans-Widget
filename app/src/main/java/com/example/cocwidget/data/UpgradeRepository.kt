@@ -8,9 +8,18 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.JsonObject
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -103,23 +112,87 @@ class UpgradeRepository @Inject constructor(
         android.util.Log.d("UpgradeRepository", "Parsed Response: $response")
 
         val mapper = GameDataMapper(context)
+        val existingUpgrades = upgrades.first().associateBy { 
+            "${it.village}_${it.type}_${it.dataId}_${it.targetLevel}" 
+        }
         val newUpgrades = mutableListOf<UpgradeItem>()
+        val jsonTimestamp = response.timestamp ?: (System.currentTimeMillis() / 1000)
+        val currentMillis = System.currentTimeMillis()
+        val elapsedSecondsSinceExport = (currentMillis / 1000) - jsonTimestamp
+
+        fun JsonElement?.asInt(): Int {
+            if (this == null) return 0
+            return try {
+                val primitive = this.jsonPrimitive
+                if (primitive.isString) {
+                    primitive.content.toIntOrNull() ?: 0
+                } else {
+                    primitive.intOrNull ?: primitive.int
+                }
+            } catch (e: Exception) { 0 }
+        }
+
+        fun JsonElement?.asLong(): Long {
+            if (this == null) return 0L
+            return try {
+                val primitive = this.jsonPrimitive
+                if (primitive.isString) {
+                    primitive.content.toLongOrNull() ?: 0L
+                } else {
+                    primitive.longOrNull ?: primitive.long
+                }
+            } catch (e: Exception) { 0L }
+        }
 
         fun processItems(items: List<CocItem>?, type: UpgradeType, village: VillageType) {
             items?.forEach { item ->
-                if (item.timer != null && item.timer > 0) {
-                    val durationMinutes = item.timer / 60
+                var timerValue = item.timer.asLong()
+                
+                // Adjust for time passed since JSON was exported
+                if (timerValue > 0) {
+                    timerValue = (timerValue - elapsedSecondsSinceExport).coerceAtLeast(0L)
+                }
+
+                if (timerValue > 0) {
+                    val finalDataId = if (item.data.asInt() == 0) item.id.asInt() else item.data.asInt()
+                    val targetLevel = item.lvl.asInt() + 1
+                    
+                    // SPECIAL CASE: Gearing up in Home Village uses the Master Builder (Builder Base)
+                    val isGearingUp = item.gear_up.asInt() > 0
+                    val finalVillage = if (isGearingUp) VillageType.BUILDER_BASE else village
+                    
+                    val matchKey = "${finalVillage}_${type}_${finalDataId}_${targetLevel}"
+                    val existing = existingUpgrades[matchKey]
+                    
+                    val startTimeToUse = existing?.startTime ?: currentMillis
+                    val durationMinutesToUse = existing?.durationMinutes ?: (timerValue / 60)
+                    
+                    var entityName = mapper.getNameById(finalDataId, village)
+                    if (entityName.startsWith("Unknown Entity")) {
+                        val baseName = when(type) {
+                            UpgradeType.BUILDING -> "Building"
+                            UpgradeType.HERO -> "Hero"
+                            UpgradeType.EQUIPMENT -> "Equipment"
+                            UpgradeType.PET -> "Pet"
+                            UpgradeType.TROOP -> "Troop"
+                            UpgradeType.SPELL -> "Spell"
+                            UpgradeType.SIEGE -> "Siege Machine"
+                            else -> "Item"
+                        }
+                        entityName = if (finalDataId > 0) "$baseName ($finalDataId)" else baseName
+                    }
+
                     newUpgrades.add(
                         UpgradeItem(
-                            id = item.data.toString() + "_" + java.util.UUID.randomUUID().toString(),
-                            dataId = item.data,
-                            name = mapper.getNameById(item.data, village), 
+                            id = existing?.id ?: (finalDataId.toString() + "_" + UUID.randomUUID().toString()),
+                            dataId = finalDataId,
+                            name = entityName, 
                             type = type,
-                            currentLevel = item.lvl ?: 0,
-                            targetLevel = (item.lvl ?: 0) + 1,
-                            startTime = System.currentTimeMillis(),
-                            durationMinutes = durationMinutes,
-                            village = village
+                            currentLevel = item.lvl.asInt(),
+                            targetLevel = targetLevel,
+                            startTime = startTimeToUse,
+                            durationMinutes = durationMinutesToUse,
+                            village = finalVillage
                         )
                     )
                 }
@@ -142,20 +215,10 @@ class UpgradeRepository @Inject constructor(
         processItems(response.units2, UpgradeType.TROOP, VillageType.BUILDER_BASE)
         processItems(response.traps2, UpgradeType.TRAP, VillageType.BUILDER_BASE)
 
-        if (newUpgrades.isNotEmpty()) {
-            context.dataStore.edit { preferences ->
-                val currentList = try {
-                    val jsonString = preferences[upgradesKey] ?: "[]"
-                    Json.decodeFromString<List<UpgradeItem>>(jsonString)
-                } catch (e: Exception) {
-                    emptyList()
-                }
-                // Append new upgrades to the existing list
-                // Optionally check for duplicates or clear existing? 
-                // For now, let's append.
-                val newList = currentList + newUpgrades
-                preferences[upgradesKey] = Json.encodeToString(newList)
-            }
+        context.dataStore.edit { preferences ->
+            preferences[upgradesKey] = Json.encodeToString(newUpgrades)
+            preferences[villageJsonKey] = json
         }
+        android.util.Log.d("UpgradeRepository", "Import complete. Found ${newUpgrades.size} upgrades.")
     }
 }

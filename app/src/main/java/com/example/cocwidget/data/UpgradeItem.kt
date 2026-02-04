@@ -53,7 +53,7 @@ data class UpgradeItem(
         get() {
             val total = endTime - startTime
             val elapsed = System.currentTimeMillis() - startTime
-            return if (total > 0) (elapsed.toFloat() / total).coerceIn(0f, 1f) else 1f
+            return if (total > 0) (elapsed.toFloat() / total).coerceIn(0.01f, 1f) else 1f
         }
 
     val isCompleted: Boolean
