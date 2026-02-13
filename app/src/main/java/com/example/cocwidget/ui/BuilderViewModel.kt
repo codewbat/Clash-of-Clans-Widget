@@ -2,6 +2,7 @@ package com.example.cocwidget.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.cocwidget.data.GameDataManager
 import com.example.cocwidget.data.SharedDataManager
 import com.example.cocwidget.data.UpgradeItem
 import com.example.cocwidget.data.UpgradeRepository
@@ -24,8 +25,18 @@ class BuilderViewModel @Inject constructor(
     private val repository: UpgradeRepository,
     private val sharedDataManager: SharedDataManager,
     private val widgetManager: WidgetManager,
+    private val gameDataManager: GameDataManager,
     @ApplicationContext private val context: android.content.Context
 ) : ViewModel() {
+    
+    val allBuildings = gameDataManager.getAllBuildings()
+    
+    fun getUpgradeTime(name: String, level: Int): Int {
+        return gameDataManager.getUpgradeTime(name, level)
+    }
+
+    fun getEntityById(id: Int) = gameDataManager.getEntityById(id)
+    fun getNameById(id: Int) = gameDataManager.getNameById(id)
 
     val upgrades: StateFlow<List<UpgradeItem>> = repository.upgrades
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

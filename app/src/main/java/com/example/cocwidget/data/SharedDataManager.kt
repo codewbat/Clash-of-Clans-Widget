@@ -14,4 +14,10 @@ class SharedDataManager @Inject constructor() {
     fun updateWidgetData(data: List<UpgradeItem>) {
         _widgetDataFlow.value = data
     }
+
+    @dagger.hilt.EntryPoint
+    @dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+    interface SharedDataManagerEntryPoint {
+        fun sharedDataManager(): SharedDataManager
+    }
 }

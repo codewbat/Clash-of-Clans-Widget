@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -22,7 +23,13 @@ class WidgetManager @Inject constructor(
     private val sharedDataManager: SharedDataManager,
     private val repository: UpgradeRepository
 ) {
+    @dagger.hilt.EntryPoint
+    @dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+    interface WidgetManagerEntryPoint {
+        fun widgetManager(): WidgetManager
+    }
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private var lastUpdateJob: Job? = null
     private var isUpdating = false
     
     init {
@@ -31,45 +38,39 @@ class WidgetManager @Inject constructor(
     
     private fun startListeningForDataChanges() {
         scope.launch {
+            repository.upgrades.collect { data ->
+                android.util.Log.d("WidgetManager", "Repository data changed, updating SharedDataManager. Items: ${data.size}")
+                sharedDataManager.updateWidgetData(data)
+            }
+        }
+
+        scope.launch {
             sharedDataManager.widgetDataFlow.collect { data ->
                 android.util.Log.d("WidgetManager", "Data changed via SharedDataManager, triggering update. Items: ${data.size}")
-                data.forEach { 
-                    android.util.Log.d("WidgetManager", " -> [${it.village}] ${it.name} Lvl ${it.targetLevel}")
-                }
                 updateWidget(immediate = true)
             }
         }
     }
     
     fun updateWidget(immediate: Boolean = false) {
-        if (isUpdating) {
-             android.util.Log.d("WidgetManager", "Update throttled (isUpdating=true)")
-             return
-        }
+        // Debounce: Cancel any pending update to prevent rapid-fire layout resets
+        lastUpdateJob?.cancel()
         
-        scope.launch {
+        lastUpdateJob = scope.launch {
+            if (!immediate) {
+                delay(300) // Debounce delay
+            }
+            
+            if (isUpdating) return@launch // Basic mutex
             isUpdating = true
+            
             try {
                 android.util.Log.d("WidgetManager", "updateWidget triggered (immediate=$immediate)")
-                
-                // Small delay if not immediate
-                if (!immediate) {
-                    delay(100)
-                }
-                
-                // Robust Update Logic leveraging explicit instance finding and state forcing
                 val manager = androidx.glance.appwidget.GlanceAppWidgetManager(context)
                 val widget = BuilderWidget()
                 val glanceIds = manager.getGlanceIds(widget.javaClass)
                 
-                android.util.Log.d("WidgetManager", "Found ${glanceIds.size} active widget instances.")
-                
-                if (glanceIds.isEmpty()) {
-                     android.util.Log.w("WidgetManager", "No active widgets found! UI will not update.")
-                }
-
                 glanceIds.forEach { glanceId ->
-                    android.util.Log.d("WidgetManager", "Updating widget instance: $glanceId")
                     // Force state update to trigger recomposition
                     androidx.glance.appwidget.state.updateAppWidgetState(context, glanceId) { prefs ->
                         prefs[androidx.datastore.preferences.core.longPreferencesKey("force_update_ts")] = System.currentTimeMillis()
@@ -78,7 +79,7 @@ class WidgetManager @Inject constructor(
                 }
                 
                 repository.updateLastWidgetUpdateTime(System.currentTimeMillis())
-                android.util.Log.d("WidgetManager", "Widget update lifecycle completed.")
+                android.util.Log.d("WidgetManager", "Widget update lifecycle completed for ${glanceIds.size} instances.")
                 
             } catch (e: Exception) {
                 android.util.Log.e("WidgetManager", "Widget update failed", e)

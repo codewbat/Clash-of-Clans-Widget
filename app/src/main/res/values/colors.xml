@@ -7,4 +7,15 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="chronometer_text_color">#0F172A</color>
+    
+    <!-- Widget Theme Colors -->
+    <color name="widget_background">#F8FAFC</color>
+    <color name="widget_card_bg">#F1F5F9</color>
+    <color name="widget_primary">#3B82F6</color>
+    <color name="widget_title">#0F172A</color>
+    <color name="widget_sub_text">#64748B</color>
+    <color name="widget_progress_track">#E2E8F0</color>
+    <color name="widget_status_busy">#F9AB00</color>
+    <color name="widget_status_available">#34A853</color>
 </resources>

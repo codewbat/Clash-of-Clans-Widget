@@ -61,6 +61,8 @@ fun ImportHubScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(backgroundColor)
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(24.dp)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {

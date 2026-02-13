@@ -11,6 +11,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
+import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -22,18 +27,30 @@ import com.example.cocwidget.ui.UpgradeTrackerScreen
 import com.example.cocwidget.ui.theme.CocWidgetTheme
 import dagger.hilt.android.AndroidEntryPoint
 
+import androidx.activity.enableEdgeToEdge
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val viewModel: BuilderViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         android.util.Log.d("CocWidgetDebug", "MainActivity: onCreate started")
         setContent {
             // Hoisted Theme State
-            var isDarkTheme by remember { mutableStateOf(false) } // Default to Light
+            val systemDark = isSystemInDarkTheme()
+            var isDarkTheme by remember { mutableStateOf(systemDark) } // Default to System Theme
 
             CocWidgetTheme(darkTheme = isDarkTheme) {
+                val view = androidx.compose.ui.platform.LocalView.current
+                if (!view.isInEditMode) {
+                    SideEffect {
+                        val window = (this@MainActivity).window
+                        androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !isDarkTheme
+                        androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !isDarkTheme
+                    }
+                }
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -59,6 +76,7 @@ class MainActivity : ComponentActivity() {
                                 onImportJson = { json ->
                                     viewModel.importJson(json)
                                 },
+                                buildings = viewModel.allBuildings,
                                 onBack = { navController.popBackStack() }
                             )
                         }

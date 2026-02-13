@@ -27,6 +27,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.hilt.android.EntryPointAccessors
 
+data class PlayerProfile(val tag: String, val name: String)
+
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "upgrades")
 
 
@@ -34,7 +36,8 @@ val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "up
 @Singleton
 class UpgradeRepository @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val widgetManagerProvider: javax.inject.Provider<com.example.cocwidget.service.WidgetManager>
+    private val widgetManagerProvider: javax.inject.Provider<com.example.cocwidget.service.WidgetManager>,
+    private val gameDataManager: GameDataManager
 ) {
 
     @EntryPoint
@@ -52,10 +55,35 @@ class UpgradeRepository @Inject constructor(
     val upgrades: Flow<List<UpgradeItem>> = context.dataStore.data.map { preferences ->
         val jsonString = preferences[upgradesKey] ?: "[]"
         try {
-            Json.decodeFromString<List<UpgradeItem>>(jsonString)
+            val list = Json.decodeFromString<List<UpgradeItem>>(jsonString)
+            // Runtime patch: Populate missing image URLs from GameDataManager
+            list.map { item ->
+                if (item.imageUrl.isNullOrEmpty() || item.imageUrl?.contains("helper-hut") == true) {
+                    val metadata = gameDataManager.getEntityById(item.dataId) ?: gameDataManager.getEntityByName(item.name)
+                    // Try to find image for the target level, fallback to general icon
+                    val url = metadata?.levelImages?.get(item.targetLevel.toString()) ?: metadata?.imageUrl
+
+                    if (!url.isNullOrEmpty()) {
+                        android.util.Log.d("UpgradeRepository", "Patched imageUrl for ${item.name} (Lvl ${item.targetLevel}) -> $url")
+                        item.copy(imageUrl = url)
+                    } else {
+                        item
+                    }
+                } else {
+                    item
+                }
+            }
         } catch (e: Exception) {
+            android.util.Log.e("UpgradeRepository", "Error decoding upgrades", e)
             emptyList()
         }
+    }
+
+    val allPlayers: Flow<List<PlayerProfile>> = upgrades.map { list ->
+        list.filter { it.playerTag.isNotEmpty() }
+            .distinctBy { it.playerTag }
+            .map { PlayerProfile(it.playerTag, it.playerName) }
+            .sortedBy { it.name }
     }
 
     val homeBuilderCount: Flow<Int> = context.dataStore.data.map { preferences ->
@@ -74,6 +102,14 @@ class UpgradeRepository @Inject constructor(
         preferences[lastWidgetUpdateKey] ?: 0L
     }
 
+    suspend fun invalidateWidgetCache() {
+        context.getSharedPreferences("widget_cache", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .apply()
+        android.util.Log.d("UpgradeRepository", "Widget cache invalidated")
+    }
+
     suspend fun addUpgrade(upgrade: UpgradeItem) {
         context.dataStore.edit { preferences ->
             val currentList = try {
@@ -85,6 +121,7 @@ class UpgradeRepository @Inject constructor(
             val newList = currentList + upgrade
             preferences[upgradesKey] = Json.encodeToString(newList)
         }
+        invalidateWidgetCache()
         widgetManagerProvider.get().updateWidget(immediate = true)
     }
 
@@ -99,8 +136,13 @@ class UpgradeRepository @Inject constructor(
             val newList = currentList.filter { it.id != id }
             preferences[upgradesKey] = Json.encodeToString(newList)
         }
+        invalidateWidgetCache()
         widgetManagerProvider.get().updateWidget(immediate = true)
     }
+
+    // ... (rest of class)
+
+
 
     suspend fun updateHomeBuilderCount(count: Int) {
         context.dataStore.edit { preferences ->
@@ -138,7 +180,6 @@ class UpgradeRepository @Inject constructor(
         }
         android.util.Log.d("UpgradeRepository", "Parsed Response: $response")
 
-        val mapper = GameDataMapper(context)
         val currentTag = response.tag ?: "Unknown"
         val currentName = response.name ?: "Unknown Player"
         
@@ -185,7 +226,7 @@ class UpgradeRepository @Inject constructor(
 
         fun processItems(items: List<CocItem>?, type: UpgradeType, village: VillageType) {
             items?.forEach { item ->
-                var timerValue = item.timer.asLong()
+                var timerValue = if (type == UpgradeType.HELPER) item.helper_cooldown.asLong() else item.timer.asLong()
                 
                 // Adjust for time passed since JSON was exported
                 if (timerValue > 0) {
@@ -194,7 +235,7 @@ class UpgradeRepository @Inject constructor(
 
                 if (timerValue > 0) {
                     val finalDataId = if (item.data.asInt() == 0) item.id.asInt() else item.data.asInt()
-                    val targetLevel = item.lvl.asInt() + 1
+                    val targetLevel = item.lvl.asInt() + (if (type == UpgradeType.HELPER) 0 else 1)
                     
                     // SPECIAL CASE: Gearing up in Home Village uses the Master Builder (Builder Base)
                     val isGearingUp = item.gear_up.asInt() > 0
@@ -203,10 +244,41 @@ class UpgradeRepository @Inject constructor(
                     val matchKey = "${finalVillage}_${type}_${finalDataId}_${targetLevel}"
                     val existing = existingUpgradesForThisPlayer[matchKey]
                     
-                    val startTimeToUse = existing?.startTime ?: currentMillis
-                    val durationMinutesToUse = existing?.durationMinutes ?: (timerValue / 60)
+                    var entityName = gameDataManager.getNameById(finalDataId)
+                    var entityMetadata = gameDataManager.getEntityById(finalDataId)
                     
-                    var entityName = mapper.getNameById(finalDataId, village)
+                    // Fallback to name-based lookup if ID lookup fails
+                    if (entityMetadata == null && entityName.startsWith("Unknown Entity")) {
+                        // For Helpers, the name might be in the item itself or we can infer it
+                        // This is a bit tricky since item is CocItem.
+                    }
+
+                    val upgradeResource = entityMetadata?.upgrade_resource
+
+                    // Fetch total build time from buildings.json using ID for highest accuracy
+                    val totalBuildTimeSeconds = gameDataManager.getUpgradeTimeById(finalDataId, targetLevel)
+                    
+                    val totalSecondsToUse = when {
+                        totalBuildTimeSeconds > 0 -> totalBuildTimeSeconds.toLong()
+                        existing != null && existing.totalSeconds > 0 -> existing.totalSeconds
+                        else -> timerValue // Fallback: If not in JSON, assume the current timer represents the total for progress purposes (start at 0%)
+                    }
+
+                    val durationMinutesToUse = if (totalSecondsToUse > 0) {
+                        (totalSecondsToUse / 60).toLong()
+                    } else {
+                        existing?.durationMinutes ?: (timerValue / 60).coerceAtLeast(1L)
+                    }
+
+                    val startTimeToUse = if (totalSecondsToUse > 0) {
+                        // calculate startTime by looking at how many seconds have already passed
+                        // If we are using timerValue as total (fallback), elapsed will be 0
+                        val elapsedSeconds = (totalSecondsToUse - timerValue).coerceAtLeast(0L)
+                        currentMillis - (elapsedSeconds * 1000)
+                    } else {
+                        existing?.startTime ?: currentMillis
+                    }
+                    
                     if (entityName.startsWith("Unknown Entity")) {
                         val baseName = when(type) {
                             UpgradeType.BUILDING -> "Building"
@@ -216,10 +288,19 @@ class UpgradeRepository @Inject constructor(
                             UpgradeType.TROOP -> "Troop"
                             UpgradeType.SPELL -> "Spell"
                             UpgradeType.SIEGE -> "Siege Machine"
+                            UpgradeType.HELPER -> "Helper"
                             else -> "Item"
                         }
                         entityName = if (finalDataId > 0) "$baseName ($finalDataId)" else baseName
                     }
+
+                    val finalImageUrl = entityMetadata?.levelImages?.get(targetLevel.toString()) ?: entityMetadata?.imageUrl
+                    
+                    if (finalImageUrl == null && entityMetadata != null) {
+                        android.util.Log.d("UpgradeRepository", "Image URL null for ${entityMetadata.name} (ID: $finalDataId) at level $targetLevel. Available levels: ${entityMetadata.levelImages?.keys?.joinToString()}")
+                    }
+                    
+                    android.util.Log.d("UpgradeRepository", "Creating UpgradeItem: id=$finalDataId, name=$entityName, type=$type, level=$targetLevel, imageUrl=$finalImageUrl")
 
                     newUpgrades.add(
                         UpgradeItem(
@@ -233,7 +314,10 @@ class UpgradeRepository @Inject constructor(
                             durationMinutes = durationMinutesToUse,
                             village = finalVillage,
                             playerTag = currentTag,
-                            playerName = currentName
+                            playerName = currentName,
+                            resource = upgradeResource,
+                            imageUrl = finalImageUrl,
+                            totalSeconds = totalSecondsToUse
                         )
                     )
                 }
@@ -249,6 +333,7 @@ class UpgradeRepository @Inject constructor(
         processItems(response.equipment, UpgradeType.EQUIPMENT, VillageType.HOME)
         processItems(response.units, UpgradeType.TROOP, VillageType.HOME)
         processItems(response.traps, UpgradeType.TRAP, VillageType.HOME)
+        processItems(response.helpers, UpgradeType.HELPER, VillageType.HOME)
 
         // Builder Base
         processItems(response.buildings2, UpgradeType.BUILDING, VillageType.BUILDER_BASE)
@@ -264,6 +349,7 @@ class UpgradeRepository @Inject constructor(
             preferences[villageJsonKey] = json
         }
         android.util.Log.d("UpgradeRepository", "Import complete. Preserved ${otherPlayerUpgrades.size} other items. Added ${newUpgrades.size} new items. Total: ${combinedUpgrades.size}")
+        invalidateWidgetCache()
         widgetManagerProvider.get().updateWidget(immediate = true)
     }
 }

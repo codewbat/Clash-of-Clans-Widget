@@ -37,7 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.example.cocwidget.data.GameDataMapper
+import coil.compose.AsyncImage
 import com.example.cocwidget.data.VillageDataParser
 import com.example.cocwidget.data.VillageDataParser.ParsedUpgrade
 import com.example.cocwidget.data.VillageType
@@ -56,52 +56,16 @@ fun UpgradeTrackerScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var mapper by remember { mutableStateOf<GameDataMapper?>(null) }
-    var isLoading by remember { mutableStateOf(true) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
     
     // Persistence - This is the original raw JSON if needed
     val savedJson by viewModel.villageJson.collectAsState()
     // Processed upgrades from Repository
     val repositoryUpgrades by viewModel.upgrades.collectAsState()
-    // ADD THIS LINE
+    
     // UI State
     var showJsonDialog by remember { mutableStateOf(false) }
-
-    // Load Mapper Asynchronously
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            try {
-                val newMapper = GameDataMapper(context)
-                // Force a check
-                newMapper.getNameById(1000000, VillageType.HOME)
-                mapper = newMapper
-            } catch (t: Throwable) {
-                t.printStackTrace()
-                errorMsg = "Failed to load: ${t.localizedMessage}"
-            } finally {
-                isLoading = false
-            }
-        }
-    }
-
-    if (isLoading) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = Color(0xFF4285F4))
-        }
-        return
-    }
-
-    if (errorMsg != null) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(errorMsg!!, color = MaterialTheme.colorScheme.error)
-        }
-        return
-    }
-
-    // val parser = remember(mapper) { VillageDataParser(mapper!!) } // Removing local parser dependency for dashboard
-    
     var jsonInput by remember { mutableStateOf("") }
+    
     val currentTime by viewModel.currentTime.collectAsState()
 
     // Local processing of upgrades list for UI mapping
@@ -125,7 +89,8 @@ fun UpgradeTrackerScreen(
             progress = item.progress,
             villageType = item.village,
             playerTag = item.playerTag,
-            playerName = item.playerName
+            playerName = item.playerName,
+            resource = item.resource
         )
     }
 
@@ -167,6 +132,8 @@ fun UpgradeTrackerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(backgroundColor)
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -389,8 +356,7 @@ fun UpgradeTrackerScreen(
                             cardContainerColor = cardBgColor,
                             textColor = mainTextColor,
                             subTextColor = subTextColor,
-                            isDarkTheme = isDarkTheme,
-                            mapper = mapper
+                            isDarkTheme = isDarkTheme
                         )
                     }
                 }
@@ -420,8 +386,7 @@ fun UpgradeTrackerScreen(
                             cardContainerColor = cardBgColor,
                             textColor = mainTextColor,
                             subTextColor = subTextColor,
-                            isDarkTheme = isDarkTheme,
-                            mapper = mapper
+                            isDarkTheme = isDarkTheme
                         )
                     }
                 }
@@ -510,8 +475,7 @@ fun DashboardUpgradeCard(
     cardContainerColor: Color,
     textColor: Color,
     subTextColor: Color,
-    isDarkTheme: Boolean,
-    mapper: GameDataMapper? = null
+    isDarkTheme: Boolean
 ) {
     Card(
         modifier = Modifier
@@ -533,12 +497,20 @@ fun DashboardUpgradeCard(
                         .background(if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF5F5F7)),
                     contentAlignment = Alignment.Center
                 ) {
-                   Icon(
-                        getIconForType(upgrade.type),
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF455A64)
-                    )
+                   if (upgrade.imageUrl != null) {
+                       AsyncImage(
+                           model = upgrade.imageUrl,
+                           contentDescription = upgrade.name,
+                           modifier = Modifier.size(40.dp).clip(CircleShape)
+                       )
+                   } else {
+                       Icon(
+                           getIconForType(upgrade.type),
+                           contentDescription = null,
+                           modifier = Modifier.size(24.dp),
+                           tint = Color(0xFFFB923C)
+                       )
+                   }
                 }
                 
                 Spacer(modifier = Modifier.width(16.dp))
@@ -550,24 +522,14 @@ fun DashboardUpgradeCard(
                         verticalAlignment = Alignment.Top
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            val finalDataId = if (upgrade.dataId == 0) {
-                                upgrade.id.split("_").firstOrNull()?.toIntOrNull() ?: 0
-                            } else {
-                                upgrade.dataId
-                            }
-                            val displayName = if (upgrade.name.startsWith("Item") || upgrade.name.startsWith("Unknown")) {
-                                mapper?.getNameById(finalDataId, upgrade.villageType) ?: upgrade.name
-                            } else {
-                                upgrade.name
-                            }
                             Text(
-                                displayName,
+                                upgrade.name,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = textColor
                             )
                             Text(
-                                "ID: $finalDataId",
+                                "ID: ${upgrade.dataId}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = subTextColor
                             )
@@ -616,6 +578,23 @@ fun DashboardUpgradeCard(
                             color = Color(0xFF4285F4),
                             fontWeight = FontWeight.Bold
                         )
+                        
+                        if (upgrade.resource != null) {
+                             Spacer(modifier = Modifier.width(12.dp))
+                             Surface(
+                                color = if (isDarkTheme) Color(0xFF1E293B) else Color(0xFFF0F2F5),
+                                shape = RoundedCornerShape(4.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, subTextColor.copy(alpha = 0.2f))
+                            ) {
+                                Text(
+                                    text = upgrade.resource,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = subTextColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
             }

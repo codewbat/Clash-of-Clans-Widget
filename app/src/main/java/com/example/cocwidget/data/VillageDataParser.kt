@@ -6,7 +6,7 @@ import com.google.gson.JsonParser
 import java.text.SimpleDateFormat
 import java.util.*
 
-class VillageDataParser(private val mapper: GameDataMapper) {
+class VillageDataParser(private val gameDataManager: GameDataManager) {
     
     data class ParsedUpgrade(
         val id: String,
@@ -22,7 +22,9 @@ class VillageDataParser(private val mapper: GameDataMapper) {
         val isGearUp: Boolean = false,
         val isSupercharge: Boolean = false,
         val playerTag: String = "",
-        val playerName: String = ""
+        val playerName: String = "",
+        val resource: String? = null,
+        val imageUrl: String? = null
     ) {
         val remainingTime: String
             get() = formatSeconds(timerSeconds)
@@ -57,6 +59,9 @@ class VillageDataParser(private val mapper: GameDataMapper) {
             
             // Parse Siege Machines
             parseSiegeArray(jsonObject, upgrades)
+            
+            // Parse Helpers
+            parseHelpersArray(jsonObject, upgrades)
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -84,8 +89,10 @@ class VillageDataParser(private val mapper: GameDataMapper) {
                 val isSupercharge = if(building.has("supercharge")) building.get("supercharge").asInt > 0 else false
                 val isUsingBuilderPotion = if(building.has("helper_recurrent")) building.get("helper_recurrent").asBoolean else false
                 
-                val name = mapper.getNameById(dataId, villageType)
-                val type = mapper.getTypeById(dataId)
+                val name = gameDataManager.getNameById(dataId)
+                val entity = gameDataManager.getEntityById(dataId)
+                val type = entity?.type ?: "Building"
+                val resource = entity?.upgrade_resource
                 
                 upgrades.add(ParsedUpgrade(
                     id = "${villageType.name}_building_${dataId}_${targetLevel}",
@@ -99,7 +106,9 @@ class VillageDataParser(private val mapper: GameDataMapper) {
                     villageType = villageType,
                     isUsingBuilderPotion = isUsingBuilderPotion,
                     isGearUp = isGearUp,
-                    isSupercharge = isSupercharge
+                    isSupercharge = isSupercharge,
+                    resource = resource,
+                    imageUrl = entity?.levelImages?.get((targetLevel + 1).toString()) ?: entity?.imageUrl
                 ))
             }
         }
@@ -116,18 +125,55 @@ class VillageDataParser(private val mapper: GameDataMapper) {
             if (timer != null && timer > 0) {
                 val dataId = pet.get("data").asInt
                 val targetLevel = pet.get("lvl").asInt
-                val name = mapper.getNameById(dataId, VillageType.HOME)
+                val name = gameDataManager.getNameById(dataId)
+                val entity = gameDataManager.getEntityById(dataId)
+                val resource = entity?.upgrade_resource
                 
                 upgrades.add(ParsedUpgrade(
                     id = "pet_${dataId}_${targetLevel}",
                     dataId = dataId,
-                    name = name, // getNameById handles pets too now
+                    name = name, 
                     type = "Pet",
                     currentLevel = targetLevel,
                     targetLevel = targetLevel + 1,
                     timerSeconds = timer,
                     progress = 0f,
-                    villageType = VillageType.HOME
+                    villageType = VillageType.HOME,
+                    resource = resource,
+                    imageUrl = entity?.levelImages?.get((targetLevel + 1).toString()) ?: entity?.imageUrl
+                 ))
+            }
+        }
+    }
+    
+    private fun parseHelpersArray(jsonObject: JsonObject, upgrades: MutableList<ParsedUpgrade>) {
+        if (!jsonObject.has("helpers")) return
+        val helpersArray = jsonObject.getAsJsonArray("helpers") ?: return
+        
+        helpersArray.forEach { element ->
+            val helper = element.asJsonObject
+            // Helpers usually have helper_cooldown if they are active
+            val cooldown = helper.get("helper_cooldown")?.asInt ?: 0
+            
+            if (cooldown > 0) {
+                val dataId = helper.get("data")?.asInt ?: 0
+                val targetLevel = helper.get("lvl")?.asInt ?: 0
+                val name = gameDataManager.getNameById(dataId)
+                val entity = gameDataManager.getEntityById(dataId)
+                val resource = entity?.upgrade_resource
+                
+                upgrades.add(ParsedUpgrade(
+                    id = "helper_${dataId}_${targetLevel}",
+                    dataId = dataId,
+                    name = name,
+                    type = "Helper",
+                    currentLevel = targetLevel,
+                    targetLevel = targetLevel, // Usually helpers don't "upgrade" in the same sense, or it's just one level
+                    timerSeconds = cooldown,
+                    progress = 0f,
+                    villageType = VillageType.HOME,
+                    resource = resource,
+                    imageUrl = entity?.levelImages?.get(targetLevel.toString()) ?: entity?.imageUrl
                 ))
             }
         }
@@ -145,19 +191,23 @@ class VillageDataParser(private val mapper: GameDataMapper) {
                 val dataId = siege.get("data").asInt
                 val targetLevel = siege.get("lvl").asInt
                 val isUsingBuilderPotion = if(siege.has("helper_recurrent")) siege.get("helper_recurrent").asBoolean else false
-                val name = mapper.getNameById(dataId, VillageType.HOME)
+                val name = gameDataManager.getNameById(dataId)
+                val entity = gameDataManager.getEntityById(dataId)
+                val resource = entity?.upgrade_resource
                 
                 upgrades.add(ParsedUpgrade(
                     id = "siege_${dataId}_${targetLevel}",
                     dataId = dataId,
-                    name = name, // getNameById handles siege too now
+                    name = name, 
                     type = "Siege Machine",
                     currentLevel = targetLevel,
                     targetLevel = targetLevel + 1,
                     timerSeconds = timer,
                     progress = 0f,
                     villageType = VillageType.HOME,
-                    isUsingBuilderPotion = isUsingBuilderPotion
+                    isUsingBuilderPotion = isUsingBuilderPotion,
+                    resource = resource,
+                    imageUrl = entity?.levelImages?.get((targetLevel + 1).toString()) ?: entity?.imageUrl
                 ))
             }
         }

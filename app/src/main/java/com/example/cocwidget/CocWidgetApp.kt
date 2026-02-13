@@ -7,6 +7,8 @@ import dagger.hilt.android.HiltAndroidApp
 class CocWidgetApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        com.example.cocwidget.service.WidgetSyncService.start(this)
+        // DISABLED: Starting foreground service from Application.onCreate() causes crash on Android 12+
+        // The service will be started when needed instead
+        // com.example.cocwidget.service.WidgetSyncService.start(this)
     }
 }

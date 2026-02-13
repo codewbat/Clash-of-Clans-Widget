@@ -1,5 +1,6 @@
 package com.example.cocwidget.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,6 +26,12 @@ import com.example.cocwidget.data.UpgradeCategory
 import com.example.cocwidget.data.UpgradeItem
 import com.example.cocwidget.data.VillageType
 import com.example.cocwidget.data.category
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import com.example.cocwidget.widget.getIconResourceForType
+import androidx.compose.ui.res.painterResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -229,6 +236,33 @@ fun MainScreen(
                  item { NoUpgradesText() }
             }
 
+            // 5. Helpers & Assistants
+            val helperUpgrades = activeUpgrades.filter {
+                it.type.category == UpgradeCategory.HELPER
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(8.dp))
+                VillageHeader(
+                    title = "Helpers & Assistants",
+                    icon = Icons.Default.Person,
+                    activeCount = helperUpgrades.size,
+                    totalBuilders = 3 // Assuming 3 helpers for now based on JSON
+                )
+            }
+
+            if (helperUpgrades.isNotEmpty()) {
+                items(helperUpgrades, key = { it.id }) { upgrade ->
+                    UpgradeCard(
+                        upgrade = upgrade,
+                        currentTime = currentTime,
+                        onDelete = { viewModel.removeUpgrade(it) }
+                    )
+                }
+            } else {
+                 item { NoUpgradesText() }
+            }
+
             if (completedUpgrades.isNotEmpty()) {
                 item {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
@@ -415,33 +449,90 @@ fun UpgradeCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        upgrade.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        "Lvl ${upgrade.currentLevel} -> ${upgrade.targetLevel}",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        if (upgrade.village == VillageType.HOME) "Home Village" else "Builder Base",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
+                // Entity Image
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (upgrade.imageUrl != null) {
+                        AsyncImage(
+                            model = upgrade.imageUrl,
+                            contentDescription = upgrade.name,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(40.dp),
+                            error = painterResource(getIconResourceForType(upgrade.type)),
+                            placeholder = painterResource(getIconResourceForType(upgrade.type))
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(getIconResourceForType(upgrade.type)),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
-                IconButton(onClick = { onDelete(upgrade.id) }) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = "Delete",
-                        tint = MaterialTheme.colorScheme.error
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                upgrade.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "Lvl ${upgrade.currentLevel} -> ${upgrade.targetLevel}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        IconButton(onClick = { onDelete(upgrade.id) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Text(
+                            text = "${(upgrade.progress * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    
+                    LinearProgressIndicator(
+                        progress = { upgrade.progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(CircleShape),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
                     )
                 }
             }
+
+            Text(
+                if (upgrade.village == VillageType.HOME) "Home Village" else "Builder Base",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(top = 8.dp)
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -450,10 +541,15 @@ fun UpgradeCard(
                 val timeRemaining = upgrade.endTime - currentTime
                 
                 LinearProgressIndicator(
-                    progress = progress,
-                    modifier = Modifier.fillMaxWidth()
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(CircleShape),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -479,9 +575,10 @@ fun UpgradeCard(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        "Completed",
+                        "Upgrade Complete!",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }

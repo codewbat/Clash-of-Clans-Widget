@@ -36,10 +36,19 @@ class WidgetSyncService : Service() {
 
         fun start(context: Context) {
             val intent = Intent(context, WidgetSyncService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (e: Exception) {
+                // Android 12+ (S) restriction: Cannot start foreground service from background
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is android.app.ForegroundServiceStartNotAllowedException) {
+                    android.util.Log.e("WidgetSyncService", "BLOCKED: Cannot start foreground service from background", e)
+                } else {
+                    android.util.Log.e("WidgetSyncService", "Failed to start service", e)
+                }
             }
         }
 
@@ -73,7 +82,7 @@ class WidgetSyncService : Service() {
                 } catch (e: Exception) {
                     android.util.Log.e("WidgetSyncService", "Loop update failed", e)
                 }
-                delay(5000) // Update every 5 seconds for more real-time feel
+                delay(60000) // 1-minute refresh. Fixes "stuck" timers at day boundaries. ⚓⏱️
             }
         }
     }
